@@ -42,8 +42,11 @@ except Exception:
     pass
 
 APP_NAME = "Clipbag"
-APP_VERSION = "1.4"
+APP_VERSION = "1.5"
 REPO = "Gondany/Clipbag"   # donde se publican las versiones (GitHub)
+APOYO_URL = "https://ko-fi.com/gondany"  # donaciones voluntarias (la app siempre es gratis)
+APOYO_CADA = 20             # descargas entre cada recordatorio
+APOYO_PAUSA = 7 * 24 * 3600  # y nunca más de uno por semana
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 LIB_DIR = os.path.join(APP_DIR, "librerias")
 TOOLS_DIR = os.path.join(APP_DIR, "herramientas")
@@ -1090,6 +1093,9 @@ class App:
         self.section = cfg.get("seccion") if cfg.get("seccion") in list(SECTIONS) + ["reproductor"] \
             else "musica"
         self.audios_out = tk.StringVar(value=cfg.get("carpeta_audios") or DEFAULT_AUDIOS)
+        # apoyo voluntario: cuántas descargas van, cuándo se recordó y si ya apoyó
+        self.apoyo = {k: cfg[k] for k in ("apoyo_descargas", "apoyo_ultimo", "apoyo_hecho")
+                      if k in cfg}
         self.bajados = []  # archivos que bajó la última descarga (para «Reproducir lo que bajaste»)
         self.vars = {}
         for name, spec in SECTIONS.items():
@@ -1147,6 +1153,8 @@ class App:
         ttk.Label(header, text=APP_NAME, style="Title.TLabel").pack(side="left")
         self.theme_btn = ttk.Button(header, command=self.toggle_theme)
         self.theme_btn.pack(side="right")
+        ttk.Button(header, text="♥  Apoyar", style="Apoyo.TButton",
+                   command=self.abrir_apoyo).pack(side="right", padx=(0, 8))
         ttk.Label(main, style="Muted.TLabel",
                   text="Música y videos de YouTube, Spotify, TikTok, Facebook y más, "
                        "en la mejor calidad."
@@ -1373,6 +1381,14 @@ class App:
               lightcolor=hover_state, darkcolor=hover_state,
               foreground=[("disabled", c["muted"])])
 
+        # «♥ Apoyar»: se nota (borde y letra rosa) sin gritar como el botón principal
+        s.configure("Apoyo.TButton", background=c["surface"], foreground=c["accent"],
+                    bordercolor=c["accent"], padding=(12, 5), font=("Segoe UI Semibold", 10),
+                    lightcolor=c["surface"], darkcolor=c["surface"])
+        s.map("Apoyo.TButton", background=[("pressed", c["accent_hover"]), ("active", c["accent"])],
+              foreground=[("active", c["accent_text"])],
+              lightcolor=[("active", c["accent"])], darkcolor=[("active", c["accent"])])
+
         seg = dict(background=c["seg"], bordercolor=c["seg"], lightcolor=c["seg"],
                    darkcolor=c["seg"])
         s.configure("Seg.TButton", foreground=c["muted"], padding=(18, 7),
@@ -1490,7 +1506,65 @@ class App:
             v = self.vars[name]
             cfg.update({k_fmt: v["fmt"].get(), k_out: v["out"].get(),
                         k_list: v["list"].get(), k_skip: v["skip"].get()})
+        cfg.update(self.apoyo)
         save_config(cfg)
+
+    # ---------- apoyo voluntario (la app es y será gratis)
+    def abrir_apoyo(self):
+        import webbrowser
+        webbrowser.open(APOYO_URL)
+
+    def contar_para_apoyo(self):
+        """Tras cada descarga que bajó algo: cada 20, como mucho una vez por semana, una
+        invitación amable a apoyar. Si ya apoyó, nunca más."""
+        import time
+        if self.apoyo.get("apoyo_hecho"):
+            return
+        n = int(self.apoyo.get("apoyo_descargas", 0)) + 1
+        self.apoyo["apoyo_descargas"] = n
+        if n >= APOYO_CADA and time.time() - float(self.apoyo.get("apoyo_ultimo", 0)) >= APOYO_PAUSA:
+            self.apoyo["apoyo_descargas"] = 0
+            self.apoyo["apoyo_ultimo"] = time.time()
+            self.root.after(700, self.invitar_apoyo)
+        self.save_settings()
+
+    def invitar_apoyo(self):
+        c = THEMES[self.theme]
+        win = tk.Toplevel(self.root)
+        win.title("Apoyar Clipbag")
+        win.transient(self.root)
+        win.resizable(False, False)
+        win.configure(bg=c["bg"])
+        cuerpo = ttk.Frame(win, padding=(22, 18))
+        cuerpo.pack(fill="both", expand=True)
+        ttk.Label(cuerpo, text="♥  ¿Te sirve Clipbag?", style="Heading.TLabel",
+                  foreground=c["accent"]).pack(anchor="w")
+        ttk.Label(cuerpo, wraplength=int(420 * self.root.winfo_fpixels("1i") / 96),
+                  text="Clipbag es gratis y lo seguirá siendo, sin anuncios. Si te ha sido útil "
+                       "y quieres, puedes apoyar el proyecto con lo que gustes. Ayuda a seguir "
+                       "mejorándolo. ¡Gracias por usarlo!").pack(anchor="w", pady=(8, 16))
+        botones = ttk.Frame(cuerpo)
+        botones.pack(fill="x")
+
+        def apoyar():
+            win.destroy()
+            self.abrir_apoyo()
+
+        def ya_apoye():
+            self.apoyo["apoyo_hecho"] = True
+            self.save_settings()
+            win.destroy()
+
+        ttk.Button(botones, text="♥  Apoyar", style="Accent.TButton", command=apoyar).pack(side="left")
+        ttk.Button(botones, text="Ahora no", command=win.destroy).pack(side="right")
+        ttk.Button(botones, text="Ya apoyé", command=ya_apoye).pack(side="right", padx=(0, 8))
+        self.titulo_oscuro(win)
+        win.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 3
+        win.geometry(f"+{x}+{y}")
+        win.bind("<Escape>", lambda e: win.destroy())
+        self.invitacion = win
 
     def write(self, text, tag=None):
         self.log.configure(state="normal")
@@ -1983,6 +2057,8 @@ class App:
                    for p in self.bajados):
                 self.play_btn.pack(side="left", padx=(8, 0))
             self.panel.descargas_terminadas()
+            if not cancelled and c["ok"]:
+                self.contar_para_apoyo()
         elif kind == "updated":
             _, estado, mensaje = msg
             self.updating = False

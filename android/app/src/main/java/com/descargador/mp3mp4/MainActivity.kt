@@ -149,6 +149,7 @@ fun AppClipbag(ajustes: Ajustes, oscuro: Boolean, cambiarTema: () -> Unit) {
     val actual by Reproductor.actual.collectAsState()
     val teclado = WindowInsets.isImeVisible
     AvisoVersionNueva()
+    InvitacionApoyo()
 
     fun abrirVideo(v: Video) {
         val id = "v${v.id}"

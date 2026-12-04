@@ -60,6 +60,12 @@ No hace falta instalar nada más: todo lo que usa va dentro de la carpeta. Neces
 
   En los dos casos tus canciones, playlists y ajustes se quedan.
 
+## Apoyar el proyecto
+
+Clipbag es gratis y lo seguirá siendo, sin anuncios. Si te sirve y quieres, puedes apoyarlo con lo que gustes:
+
+☕ **[ko-fi.com/gondany](https://ko-fi.com/gondany)**
+
 ## Uso responsable
 
 Clipbag es para uso personal. Descarga solo contenido que tengas derecho a guardar y respeta los derechos de autor y las condiciones de cada sitio.

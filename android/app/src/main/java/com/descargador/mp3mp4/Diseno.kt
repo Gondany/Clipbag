@@ -37,6 +37,7 @@ fun Encabezado(oscuro: Boolean, cambiarTema: () -> Unit) {
     val p = LocalPaleta.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Clipbag", color = p.texto, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        BotonApoyar()
         IconButton(onClick = cambiarTema) {
             Icon(if (oscuro) Iconos.Sol else Iconos.Luna, if (oscuro) "Modo claro" else "Modo oscuro", tint = p.texto)
         }

@@ -152,6 +152,7 @@ class DescargaServicio : Service() {
             "${omitidos.get()} omitido(s), ${errores.get()} con error."
         Estado.texto.value = resumen
         Estado.log(resumen, if (errores.get() > 0) TipoLinea.MAL else TipoLinea.OK)
+        if (!cancelado && ok.get() > 0) Apoyo.contar(this)
         if (sinExplicar.get() > 0) Estado.log("Si fallan varios, pulsa «Actualizar descargador» y vuelve a intentar.")
         Estado.progreso.value = if (cancelado) 0f else 1f
         return resumen
