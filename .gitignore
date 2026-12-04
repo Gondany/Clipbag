@@ -1,0 +1,13 @@
+# compilación
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+
+# la llave de firma NUNCA se sube
+firma/
+*.jks
+*.keystore
+firma.properties

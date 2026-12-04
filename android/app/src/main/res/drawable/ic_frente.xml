@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nota musical + flecha de descarga + bandeja (el mismo dibujo del ícono de la PC) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34.1,56.25a6.75,5.25 0,1 0,13.5 0a6.75,5.25 0,1 0,-13.5 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M44.75,30h3v26.6h-3z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M47.75,30L60.35,36L60.35,42L47.75,36.75z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M63.35,38.25h6v19.5h-6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M57.35,56.25L75.35,56.25L66.35,66.75z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M35.2,72.75h37.1a2.625,2.625 0,0 1,0 5.25h-37.1a2.625,2.625 0,0 1,0 -5.25z" />
+</vector>
