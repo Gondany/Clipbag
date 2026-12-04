@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         // si la app se queda abierta mucho tiempo, vuelve a buscar actualización (cada 6 h)
         kotlin.concurrent.thread(name = "revisar-actualizacion") { Motor.actualizarAlAbrir(applicationContext) }
         kotlin.concurrent.thread(name = "revisar-version") { VersionNueva.revisar(applicationContext) }
+        VersionNueva.alVolver(this)  // si fue a dar el permiso para instalar, sigue con la instalación
     }
 
     override fun onStop() {

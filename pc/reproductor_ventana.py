@@ -21,6 +21,7 @@ import tkinter.font as tkfont
 from ctypes import wintypes
 from tkinter import messagebox, ttk
 
+import interfaz as ui
 import reproductor as rp
 
 # íconos de Windows (Segoe MDL2 Assets / Segoe Fluent Icons); si no están, símbolos normales
@@ -461,49 +462,50 @@ class PanelReproductor:
 
     # ================================================================ lista (pestaña)
     def _construir_lista(self, padre):
-        self.frame = ttk.Frame(padre)
-        arriba = ttk.Frame(self.frame)
-        arriba.pack(fill="x", pady=(0, 10))
-        for valor, texto in (("canciones", "Canciones"), ("audios", "Audios"), ("videos", "Videos")):
-            ttk.Radiobutton(arriba, text=texto, value=valor, variable=self.que,
-                            style="Pill.TRadiobutton", command=self._cambiar_que
-                            ).pack(side="left", padx=(0, 6))
-        self.entrada = ttk.Entry(arriba, textvariable=self.buscar, width=28)
-        self.entrada.pack(side="right")
-        ttk.Label(arriba, text="Buscar:", style="Muted.TLabel").pack(side="right", padx=(0, 6))
+        self.frame = ui.Marco(padre)
+        cab = ui.Marco(self.frame)
+        cab.pack(fill="x", pady=(0, self.px(12)))
+        ui.Etiqueta(cab, "Reproductor", "titulo").pack(side="left")
+        ui.Caja(cab, self.buscar, "Buscar en tu música", fondo="bg", icono="buscar",
+                ancho=280).pack(side="right", pady=(self.px(4), 0))
+        arriba = ui.Marco(self.frame)
+        arriba.pack(fill="x", pady=(0, self.px(12)))
+        ui.Pildoras(arriba, (("canciones", "Canciones"), ("audios", "Audios"), ("videos", "Videos")),
+                    self.que, fondo="bg", al_cambiar=lambda v: self._cambiar_que()).pack(side="left")
         self.buscar.trace_add("write", lambda *a: self._refrescar_lista())
 
-        self.cab_playlist = ttk.Frame(self.frame)  # cuando hay una playlist abierta
-        ttk.Button(self.cab_playlist, text="‹  Volver", command=self.cerrar_playlist).pack(side="left")
-        self.lbl_playlist = ttk.Label(self.cab_playlist, style="Heading.TLabel")
-        self.lbl_playlist.pack(side="left", padx=(12, 0))
-        ttk.Button(self.cab_playlist, text="Eliminar playlist",
-                   command=self._borrar_playlist).pack(side="right")
-        ttk.Button(self.cab_playlist, text="Cambiar nombre…",
-                   command=self._renombrar_playlist).pack(side="right", padx=(0, 6))
+        self.cab_playlist = ui.Marco(self.frame)  # cuando hay una playlist abierta
+        ui.Boton(self.cab_playlist, "Volver", self.cerrar_playlist, tipo="suave",
+                 icono="atras").pack(side="left")
+        self.lbl_playlist = ui.Etiqueta(self.cab_playlist, "", "subtitulo")
+        self.lbl_playlist.pack(side="left", padx=(self.px(12), 0))
+        ui.Boton(self.cab_playlist, "Eliminar playlist", self._borrar_playlist, tipo="texto",
+                 icono="basura").pack(side="right")
+        ui.Boton(self.cab_playlist, "Cambiar nombre…", self._renombrar_playlist, tipo="suave",
+                 icono="lapiz").pack(side="right", padx=(0, self.px(6)))
 
-        acciones = ttk.Frame(self.frame)
-        acciones.pack(fill="x", pady=(0, 8))
+        acciones = ui.Marco(self.frame)
+        acciones.pack(fill="x", pady=(0, self.px(10)))
         self.acciones = acciones
-        self.btn_play = ttk.Button(acciones, text="▶  Reproducir", style="Accent.TButton",
-                                   command=lambda: self._reproducir_todo(False))
+        self.btn_play = ui.Boton(acciones, "Reproducir", lambda: self._reproducir_todo(False),
+                                 tipo="acento", icono="play")
         self.btn_play.pack(side="left")
-        self.btn_mezcla = ttk.Button(acciones, text="⤮  Aleatorio", padding=(16, 7),
-                                     command=lambda: self._reproducir_todo(True))
-        self.btn_mezcla.pack(side="left", padx=(8, 0))
-        self.lbl_cuantas = ttk.Label(acciones, style="Muted.TLabel")
+        self.btn_mezcla = ui.Boton(acciones, "Aleatorio", lambda: self._reproducir_todo(True),
+                                   tipo="suave", icono="aleatorio")
+        self.btn_mezcla.pack(side="left", padx=(self.px(8), 0))
+        self.lbl_cuantas = ui.Etiqueta(acciones, "", "chico")
         self.lbl_cuantas.pack(side="right")
 
         # playlists: una tira de tarjetas que se recorre con la rueda del ratón
-        self.zona_pl = ttk.Frame(self.frame)
-        ttk.Label(self.zona_pl, text="Tus playlists", style="Total.TLabel").pack(anchor="w")
+        self.zona_pl = ui.Marco(self.frame)
+        ui.Etiqueta(self.zona_pl, "Tus playlists", "fuerte").pack(anchor="w")
         self.tira = tk.Canvas(self.zona_pl, height=self.px(50), highlightthickness=0, bd=0)
         self.tira.pack(fill="x", pady=(4, 8))
         self.tira.bind("<Configure>", lambda e: self._dibujar_tira())
         self.tira.bind("<MouseWheel>", lambda e: self.tira.xview_scroll(-1 if e.delta > 0 else 1, "units"))
         self.tira.configure(xscrollincrement=self.px(40))
 
-        cuerpo = ttk.Frame(self.frame)
+        cuerpo = ui.Marco(self.frame)
         cuerpo.pack(fill="both", expand=True)
         self.cuerpo = cuerpo
         self.tree = ttk.Treeview(cuerpo, columns=("titulo", "artista", "dur"), show="tree headings",
@@ -521,10 +523,10 @@ class PanelReproductor:
         self.tree.bind("<Return>", lambda e: self._abrir_seleccion())
         self.tree.bind("<Button-3>", self._menu_fila)
         self.tree.bind("<Delete>", lambda e: self._eliminar_seleccion())
-        self.vacio = ttk.Label(cuerpo, style="Muted.TLabel", justify="center", anchor="center")
-        self.pista = ttk.Label(self.frame, style="Muted.TLabel",
-                               text="Doble clic para reproducir · clic derecho para más opciones "
-                                    "(playlists, mover, eliminar) · barra espaciadora: pausa")
+        self.vacio = ui.Etiqueta(cuerpo, "", "tenue", justify="center", anchor="center")
+        self.pista = ui.Etiqueta(self.frame, "Doble clic para reproducir · clic derecho para más "
+                                 "opciones (playlists, mover, eliminar) · barra espaciadora: pausa",
+                                 "chico")
         self.pista.pack(side="bottom", anchor="w", pady=(6, 0))
 
     def al_mostrar(self):
@@ -573,7 +575,7 @@ class PanelReproductor:
         self.filas.clear()
         self.iid_de.clear()
         es_video = que == "videos"
-        self.btn_play.configure(text="▶  Reproducir" if not es_video else "▶  Ver el más nuevo")
+        self.btn_play.configure(text="Reproducir" if not es_video else "Ver el más nuevo")
         if es_video:
             self.btn_mezcla.pack_forget()
         elif not self.btn_mezcla.winfo_ismapped():
@@ -741,9 +743,8 @@ class PanelReproductor:
 
         botones = ttk.Frame(cuerpo)
         botones.pack(fill="x", pady=(8, 0))
-        ttk.Button(botones, text="Cancelar", command=win.destroy).pack(side="right")
-        ttk.Button(botones, text="Aceptar", style="Accent.TButton", command=aceptar
-                   ).pack(side="right", padx=(0, 8))
+        ui.Boton(botones, "Cancelar", win.destroy, tipo="texto").pack(side="right")
+        ui.Boton(botones, "Aceptar", aceptar, tipo="acento").pack(side="right", padx=(0, self.px(8)))
         e.bind("<Return>", aceptar)
         e.bind("<Escape>", lambda _e: win.destroy())
         e.select_range(0, "end")
@@ -1605,7 +1606,6 @@ class PanelReproductor:
     # ================================================================ desde la ventana principal
     def aplicar_tema(self, c):
         self.c = c
-        self.vacio.configure(background=c["bg"])
         self.tree.tag_configure("sonando", foreground=c["accent"])
         self._dibujar_tira()
         self._dibujar_barra()

@@ -42,7 +42,7 @@ except Exception:
     pass
 
 APP_NAME = "Clipbag"
-APP_VERSION = "1.5"
+APP_VERSION = "1.6"
 REPO = "Gondany/Clipbag"   # donde se publican las versiones (GitHub)
 APOYO_URL = "https://ko-fi.com/gondany"  # donaciones voluntarias (la app siempre es gratis)
 APOYO_CADA = 20             # descargas entre cada recordatorio
@@ -1116,12 +1116,12 @@ class App:
         scale = root.winfo_fpixels("1i") / 96
         ax, ay, aw, ah = work_area(root)  # pantalla sin la barra de tareas
         title_h = int(40 * scale)
-        width = min(int(880 * scale), aw - int(20 * scale))
-        height = min(int(830 * scale), ah - title_h - int(10 * scale))
+        width = min(int(1080 * scale), aw - int(20 * scale))
+        height = min(int(860 * scale), ah - title_h - int(10 * scale))
         x = ax + (aw - width) // 2
         y = ay + max(0, (ah - height - title_h) // 2)
         root.geometry(f"{width}x{height}+{x}+{y}")
-        root.minsize(int(700 * scale), int(600 * scale))
+        root.minsize(int(900 * scale), int(620 * scale))
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         if os.path.exists(ICON_PATH):
             try:
@@ -1135,7 +1135,7 @@ class App:
         self.apply_theme(self.theme)
         self.show_section(self.section)
         if ACTUALIZACION_APLICADA:
-            self.write("✓ Se instaló la actualización del descargador.", "ok")
+            self.estado_motor.configure(text="✓ Se instaló la actualización del descargador.")
         root.after(100, self.poll)
         root.after(1500, self.auto_update)  # cada vez que se abre, busca versión nueva
         root.after(4000, self.revisar_version_app)  # y si hay una versión nueva de la app
@@ -1145,56 +1145,90 @@ class App:
 
     # ---------- construcción
     def build(self):
-        main = ttk.Frame(self.root, padding=(20, 14))
-        main.pack(fill="both", expand=True)
+        import interfaz as ui
+        ui.iniciar(self.root)
+        self.ui = ui
+        self.avisos = ui.Avisos(self.root)
+        self.marco = ui.Marco(self.root)
+        self.marco.pack(fill="both", expand=True)
+        # zona de arriba: menú lateral + contenido. La barra del reproductor va debajo de todo.
+        self.zona = ui.Marco(self.marco)
+        self.zona.pack(side="top", fill="both", expand=True)
 
-        header = ttk.Frame(main)
-        header.pack(fill="x")
-        ttk.Label(header, text=APP_NAME, style="Title.TLabel").pack(side="left")
-        self.theme_btn = ttk.Button(header, command=self.toggle_theme)
-        self.theme_btn.pack(side="right")
-        ttk.Button(header, text="♥  Apoyar", style="Apoyo.TButton",
-                   command=self.abrir_apoyo).pack(side="right", padx=(0, 8))
-        ttk.Label(main, style="Muted.TLabel",
-                  text="Música y videos de YouTube, Spotify, TikTok, Facebook y más, "
-                       "en la mejor calidad."
-                  ).pack(anchor="w", pady=(2, 12))
-
-        tabs = ttk.Frame(main)
-        tabs.pack(fill="x", pady=(0, 12))
+        # ----- menú lateral (como Spotify de escritorio)
+        lateral = ui.Tarjeta(self.zona, relleno=14, color="surface", expandir=True)
+        tk.Canvas.configure(lateral, width=ui.px(224))
+        lateral.pack(side="left", fill="y", padx=(ui.px(12), 0), pady=ui.px(12))
+        lat = lateral.cuerpo
+        logo = ui.Marco(lat, fondo="surface")
+        logo.pack(fill="x", pady=(ui.px(4), ui.px(18)))
+        self.logo_img = None
+        self.logo_lbl_img = None
+        try:
+            from PIL import Image, ImageTk
+            img = Image.open(ICON_PATH)
+            img = img.resize((ui.px(30), ui.px(30)), Image.LANCZOS)
+            self.logo_img = ImageTk.PhotoImage(img)
+            self.logo_lbl_img = tk.Label(logo, image=self.logo_img, bd=0)
+            self.logo_lbl_img.pack(side="left", padx=(ui.px(4), ui.px(10)))
+        except Exception:
+            pass
+        ui.Etiqueta(logo, APP_NAME, "logo", fondo="surface").pack(side="left")
         self.tab_buttons = {}
-        for name, text in [(n, s["tab"]) for n, s in SECTIONS.items()] + \
-                [("reproductor", "♫  Reproductor")]:
-            b = ttk.Button(tabs, text=text, style="Seg.TButton",
-                           command=lambda n=name: self.show_section(n))
-            b.pack(side="left", padx=(0, 6))
-            self.tab_buttons[name] = b
+        for name, texto, icono in (("musica", "Música", "musica"), ("videos", "Videos", "video"),
+                                   ("reproductor", "Reproductor", "audifonos")):
+            item = ui.ItemMenu(lat, texto, icono, lambda n=name: self.show_section(n))
+            item.pack(fill="x", pady=ui.px(2))
+            self.tab_buttons[name] = item
 
-        # zona compartida: progreso, registro y acciones. Se acomoda antes que las
-        # secciones para que, si falta espacio, se encoja el cuadro de links y no esto.
-        bottom = ttk.Frame(main)
-        bottom.pack(side="bottom", fill="x", pady=(14, 0))
-        self.bottom = bottom
-        actions = ttk.Frame(bottom)
-        actions.pack(side="bottom", fill="x", pady=(10, 0))
-        self.status = ttk.Label(bottom, text="Listo. Pega tus links y pulsa Descargar "
-                                             "(o Ctrl+Enter).")
-        self.status.pack(anchor="w")
-        self.bar = ttk.Progressbar(bottom, maximum=100)
-        self.bar.pack(fill="x", pady=(6, 8))
+        abajo = ui.Marco(lat, fondo="surface")
+        abajo.pack(side="bottom", fill="x")
+        ui.Boton(abajo, "Apoyar el proyecto", self.abrir_apoyo, tipo="borde", icono="corazon",
+                 fondo="surface").pack(fill="x", pady=(0, ui.px(8)))
+        self.theme_btn = ui.Boton(abajo, "Modo claro", self.toggle_theme, tipo="texto",
+                                  icono="sol", fondo="surface", izquierda=True)
+        self.theme_btn.pack(fill="x")
+        self.update_btn = ui.Boton(abajo, "Actualizar descargador", self.update_ytdlp,
+                                   tipo="texto", icono="actualizar", fondo="surface", izquierda=True)
+        self.update_btn.pack(fill="x")
+        self.estado_motor = ui.Etiqueta(abajo, "", "chico", fondo="surface",
+                                        wraplength=ui.px(186))
+        self.estado_motor.pack(fill="x", pady=(ui.px(8), 0), padx=ui.px(6))
+        ui.Etiqueta(abajo, f"{APP_NAME} {APP_VERSION}", "chico", fondo="surface"
+                    ).pack(fill="x", pady=(ui.px(2), ui.px(2)), padx=ui.px(6))
 
-        logbox = ttk.Frame(bottom)
-        logbox.pack(fill="both", expand=True)
-        self.log = tk.Text(logbox, height=5, wrap="word", state="disabled",
+        # ----- contenido
+        contenido = ui.Marco(self.zona)
+        contenido.pack(side="left", fill="both", expand=True,
+                       padx=(ui.px(26), ui.px(24)), pady=(ui.px(20), ui.px(14)))
+        self.contenido = contenido
+
+        # progreso y registro: una tarjeta que aparece al descargar (se acomoda antes que las
+        # secciones para que, si falta espacio, se encoja el cuadro de links y no esto)
+        self.bottom = ui.Tarjeta(contenido, relleno=14, color="surface")
+        self.progreso_visible = False
+        tarjeta = self.bottom.cuerpo
+        fila = ui.Marco(tarjeta, fondo="surface")
+        fila.pack(fill="x")
+        self.status = ui.Etiqueta(fila, "Listo. Pega tus links y pulsa Descargar (o Ctrl+Enter).",
+                                  "fuerte", fondo="surface")
+        self.status.pack(side="left", fill="x", expand=True)
+        self.cerrar_prog_btn = ui.Boton(fila, "", self.ocultar_progreso, tipo="texto",
+                                        icono="cerrar", fondo="surface", alto=30)
+        self.cerrar_prog_btn.pack(side="right")
+        self.play_btn = ui.Boton(fila, "Reproducir lo que bajaste", self.reproducir_bajados,
+                                 tipo="acento", icono="play", fondo="surface", alto=32)
+        self.stop_btn = ui.Boton(fila, "Cancelar", self.request_cancel, tipo="suave",
+                                 icono="cerrar", fondo="surface", alto=32)
+        self.bar = ui.BarraProgreso(tarjeta)
+        self.bar.pack(fill="x", pady=(ui.px(10), ui.px(8)))
+        self.log = tk.Text(tarjeta, height=3, wrap="word", state="disabled",
                            font=("Segoe UI", 9), relief="flat", borderwidth=0,
-                           highlightthickness=1, padx=8, pady=6)
-        log_scroll = ttk.Scrollbar(logbox, command=self.log.yview)
-        self.log.configure(yscrollcommand=log_scroll.set)
-        self.log.pack(side="left", fill="both", expand=True)
-        log_scroll.pack(side="right", fill="y")
+                           highlightthickness=0, padx=0, pady=0)
+        self.log.pack(fill="both", expand=True)
         self.texts.append(self.log)
 
-        self.body = ttk.Frame(main)
+        self.body = ui.Marco(contenido)
         self.body.pack(fill="both", expand=True)
         self.sections = {name: self.build_section(self.body, name, spec)
                          for name, spec in SECTIONS.items()}
@@ -1202,93 +1236,135 @@ class App:
 
         import reproductor_ventana
         self.panel = reproductor_ventana.PanelReproductor(
-            self, self.body, main,
-            lambda: self.bottom if self.bottom.winfo_manager() else self.body,
-            self.carpetas_reproductor)
+            self, self.body, self.marco, lambda: self.zona, self.carpetas_reproductor)
         self.sections["reproductor"] = {"frame": self.panel.frame}
 
-        self.stop_btn = ttk.Button(actions, text="Cancelar", command=self.request_cancel,
-                                   state="disabled")
-        self.stop_btn.pack(side="left")
-        self.play_btn = ttk.Button(actions, text="▶  Reproducir lo que bajaste",
-                                   style="Accent.TButton", command=self.reproducir_bajados)
-        self.update_btn = ttk.Button(actions, text="Actualizar descargador",
-                                     command=self.update_ytdlp)
-        self.update_btn.pack(side="right")
+    def mostrar_progreso(self):
+        self.progreso_visible = True
+        if self.section != "reproductor" and not self.bottom.winfo_manager():
+            self.bottom.pack(side="bottom", fill="x", pady=(self.ui.px(14), 0), before=self.body)
+
+    def ocultar_progreso(self):
+        if self.running:
+            return
+        self.progreso_visible = False
+        self.bottom.pack_forget()
+
+    def aviso(self, texto, tipo="info"):
+        self.avisos.mostrar(texto, tipo)
+
+    # nombres cortos para las píldoras de formato
+    FORMATOS_CORTOS = {"mp3": "MP3 320 kbps", "original": "Audio original",
+                       "video": "MKV · máxima calidad", "video_mp4": "MP4 · compatible",
+                       "audio": "Solo el audio"}
 
     def build_section(self, parent, name, spec):
+        ui = self.ui
         v = self.vars[name]
-        frame = ttk.Frame(parent)
-        ttk.Label(frame, text=spec["hint"], style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
+        frame = ui.Marco(parent)
+        ui.Etiqueta(frame, "Descargar música" if name == "musica" else "Descargar videos",
+                    "titulo").pack(anchor="w")
 
         # Lo de abajo se acomoda primero (desde abajo) y el cuadro de links al final,
         # así es lo único que se encoge si la ventana es baja.
-        buttons = ttk.Frame(frame)
-        buttons.pack(side="bottom", fill="x", pady=(12, 0))
-        go = ttk.Button(buttons, text=spec["button"], style="Accent.TButton",
-                        command=lambda: self.start(name))
+        botones = ui.Marco(frame)
+        botones.pack(side="bottom", fill="x", pady=(ui.px(14), 0))
+        go = ui.Boton(botones, spec["button"], lambda: self.start(name), tipo="acento",
+                      icono="descargar", grande=True)
         go.pack(side="left")
-        preview = ttk.Button(buttons, text="Vista previa", padding=(16, 7),
-                             command=lambda: self.open_preview(name))
-        preview.pack(side="left", padx=(8, 0))
-        opts = ttk.LabelFrame(frame, text=" Calidad y opciones ", padding=(12, 8))
-        opts.pack(side="bottom", fill="x")
-        row = ttk.Frame(frame)
-        row.pack(side="bottom", fill="x", pady=(6, 10))
+        preview = ui.Boton(botones, "Vista previa", lambda: self.open_preview(name), tipo="suave",
+                           icono="ver", grande=True)
+        preview.pack(side="left", padx=(ui.px(10), 0))
 
-        box = ttk.Frame(frame)
-        box.pack(fill="both", expand=True)
-        links = tk.Text(box, height=5, wrap="none", undo=True, font=("Consolas", 10),
-                        relief="flat", borderwidth=0, highlightthickness=1, padx=8, pady=6)
-        scroll = ttk.Scrollbar(box, command=links.yview)
-        links.configure(yscrollcommand=scroll.set)
-        links.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        self.texts.append(links)
+        opciones = ui.Tarjeta(frame, relleno=16, color="surface")
+        opciones.pack(side="bottom", fill="x", pady=(ui.px(12), 0))
+        o = opciones.cuerpo
 
-        ttk.Button(row, text="Pegar", command=lambda: self.paste(links)).pack(side="left")
-        ttk.Button(row, text="Limpiar",
-                   command=lambda: links.delete("1.0", "end")).pack(side="left", padx=6)
-        count = ttk.Label(row, text="0 links", style="Muted.TLabel")
-        count.pack(side="right")
-        links.bind("<<Modified>>", lambda e: self.on_links_changed(links, count))
-        links.bind("<Control-Return>", lambda e: (self.start(name), "break")[1])
+        # formato
+        ui.Etiqueta(o, "FORMATO", "seccion", fondo="surface").pack(anchor="w")
+        ui.Pildoras(o, [(k, self.FORMATOS_CORTOS.get(k, k)) for k in spec["formats"]], v["fmt"]
+                    ).pack(anchor="w", pady=(ui.px(6), ui.px(4)))
+        desc = ui.Etiqueta(o, "", "chico", fondo="surface")
+        desc.pack(anchor="w", fill="x")
 
-        for key, label in spec["formats"].items():
-            ttk.Radiobutton(opts, text=label, value=key, variable=v["fmt"]).pack(anchor="w",
-                                                                                pady=1)
+        def poner_desc(*_):
+            texto = spec["formats"].get(v["fmt"].get(), "")
+            if name == "videos" and v["fmt"].get() != "audio":
+                texto += ". Si el video no llega a la calidad elegida, se baja la mejor que tenga por debajo."
+            desc.configure(text=texto)
+
+        v["fmt"].trace_add("write", poner_desc)
+        poner_desc()
+        desc.bind("<Configure>", lambda e: desc.configure(wraplength=max(100, e.width)))
+
         calidad = None
         if name == "videos":  # (se esconde con «Solo el audio»)
-            calidad = ttk.Frame(opts)
-            calidad.pack(fill="x")
-            qrow = ttk.Frame(calidad)
-            qrow.pack(fill="x", pady=(8, 0))
-            ttk.Label(qrow, text="Calidad:").pack(side="left", padx=(0, 8))
-            for key, label in VIDEO_QUALITIES:
-                ttk.Radiobutton(qrow, text=label, value=key, variable=v["quality"],
-                                style="Pill.TRadiobutton").pack(side="left", padx=(0, 4))
-            ttk.Label(calidad, style="Muted.TLabel",
-                      text="Si el video no llega a esa calidad, se baja la mejor que tenga "
-                           "por debajo.").pack(anchor="w", pady=(4, 0))
-        list_chk = ttk.Checkbutton(opts, text=spec["list_text"], variable=v["list"])
-        list_chk.pack(anchor="w", pady=(8, 0))
-        ttk.Checkbutton(opts, text=spec["skip_text"], variable=v["skip"]).pack(anchor="w")
+            calidad = ui.Marco(o, fondo="surface")
+            calidad.pack(fill="x", pady=(ui.px(12), 0))
+            ui.Etiqueta(calidad, "CALIDAD", "seccion", fondo="surface").pack(anchor="w")
+            ui.Pildoras(calidad, [(k, t) for k, t in VIDEO_QUALITIES], v["quality"], chicas=True
+                        ).pack(anchor="w", pady=(ui.px(6), 0))
 
-        folder = ttk.Frame(opts)
-        folder.pack(fill="x", pady=(10, 2))
-        folder_lbl = ttk.Label(folder, text=spec["folder_text"])
+        interruptores = ui.Marco(o, fondo="surface")
+        interruptores.pack(fill="x", pady=(ui.px(14), 0))
+        cosa = "canciones" if name == "musica" else "videos"
+        ui.Interruptor(interruptores, "Bajar listas completas", v["list"]).pack(side="left")
+        ui.Interruptor(interruptores, f"Saltar {'las' if name == 'musica' else 'los'} {cosa} que ya bajé",
+                       v["skip"]).pack(side="left", padx=(ui.px(28), 0))
+
+        carpeta = ui.Marco(o, fondo="surface")
+        carpeta.pack(fill="x", pady=(ui.px(14), 0))
+        folder_lbl = ui.Etiqueta(carpeta, spec["folder_text"], "fuerte", fondo="surface")
         folder_lbl.pack(side="left")
-        entry = ttk.Entry(folder, textvariable=v["out"])
-        entry.pack(side="left", fill="x", expand=True, padx=6)
-        ttk.Button(folder, text="Cambiar…",
-                   command=lambda: self.choose_folder(*self.carpeta_de(name))).pack(side="left")
-        ttk.Button(folder, text="Abrir carpeta",
-                   command=lambda: self.open_folder(*self.carpeta_de(name))
-                   ).pack(side="left", padx=(6, 0))
+        ui.Boton(carpeta, "Abrir", lambda: self.open_folder(*self.carpeta_de(name)), tipo="texto",
+                 icono="carpeta", fondo="surface", alto=32).pack(side="right")
+        ui.Boton(carpeta, "Cambiar…", lambda: self.choose_folder(*self.carpeta_de(name)),
+                 tipo="suave", fondo="surface", alto=32).pack(side="right", padx=(0, ui.px(6)))
+        entry = ui.Etiqueta(carpeta, "", "tenue", fondo="surface", textvariable=v["out"])
+        entry.pack(side="left", fill="x", expand=True, padx=(ui.px(8), ui.px(10)))
+
+        # links
+        caja = ui.Tarjeta(frame, relleno=16, color="surface", expandir=True)
+        caja.pack(fill="both", expand=True, pady=(ui.px(14), 0))
+        c = caja.cuerpo
+        cab = ui.Marco(c, fondo="surface")
+        cab.pack(fill="x")
+        ui.Etiqueta(cab, "LINKS", "seccion", fondo="surface").pack(side="left")
+        count = ui.Etiqueta(cab, "0 links", "chico", fondo="surface")
+        count.pack(side="right")
+        pie = ui.Marco(c, fondo="surface")
+        pie.pack(side="bottom", fill="x", pady=(ui.px(8), 0))
+        links = tk.Text(c, height=3, wrap="none", undo=True, font=("Segoe UI", 10),
+                        relief="flat", borderwidth=0, highlightthickness=0, padx=0, pady=ui.px(6))
+        links.pack(fill="both", expand=True)
+        self.texts.append(links)
+        ejemplo = ui.Etiqueta(links, spec["hint"], "tenue", fondo="surface", cursor="xterm")
+        ejemplo.bind("<Button-1>", lambda e: links.focus_set())
+
+        def ver_ejemplo(*_):
+            if links.get("1.0", "end").strip():
+                ejemplo.place_forget()
+            else:
+                ejemplo.place(x=0, y=ui.px(6))
+
+        ver_ejemplo()
+        links.bind("<Configure>", lambda e: ejemplo.configure(wraplength=max(100, e.width - 4)))
+        ui.Boton(pie, "Pegar", lambda: self.paste(links), tipo="suave", icono="pegar",
+                 fondo="surface", alto=32).pack(side="left")
+        ui.Boton(pie, "Limpiar", lambda: links.delete("1.0", "end"), tipo="texto", icono="borrar",
+                 fondo="surface", alto=32).pack(side="left", padx=(ui.px(6), 0))
+        ui.Etiqueta(pie, "Ctrl+Enter para descargar", "chico", fondo="surface").pack(side="right")
+
+        def cambio(e=None):
+            self.on_links_changed(links, count)
+            ver_ejemplo()
+
+        links.bind("<<Modified>>", cambio)
+        links.bind("<Control-Return>", lambda e: (self.start(name), "break")[1])
         if name == "videos":
             v["fmt"].trace_add("write", lambda *a: self.update_video_options())
         return {"frame": frame, "links": links, "go": go, "preview": preview,
-                "calidad": calidad, "list_chk": list_chk, "folder_lbl": folder_lbl,
+                "calidad": calidad, "list_chk": interruptores, "folder_lbl": folder_lbl,
                 "entry": entry}
 
     def carpeta_de(self, name):
@@ -1344,7 +1420,7 @@ class App:
 
     def reproducir_bajados(self):
         if not self.panel.reproducir_rutas(self.bajados):
-            messagebox.showinfo("Reproducir", "No encontré los archivos que se bajaron.")
+            self.aviso("No encontré los archivos que se bajaron.", "error")
 
     # ---------- tema
     def apply_theme(self, name):
@@ -1352,6 +1428,9 @@ class App:
         c = THEMES[name]
         s = self.style
         self.root.configure(bg=c["bg"])
+        self.ui.aplicar_tema(c)
+        if self.logo_lbl_img is not None:
+            self.logo_lbl_img.configure(bg=c["surface"])
         s.configure(".", background=c["bg"], foreground=c["text"], fieldbackground=c["surface"],
                     bordercolor=c["border"], lightcolor=c["bg"], darkcolor=c["bg"],
                     troughcolor=c["surface"], focuscolor=c["accent"],
@@ -1471,7 +1550,8 @@ class App:
         self.log.tag_configure("bad", foreground=c["bad"])
         self.log.tag_configure("dim", foreground=c["muted"])
 
-        self.theme_btn.configure(text="☀  Modo claro" if name == "oscuro" else "☾  Modo oscuro")
+        self.theme_btn.icono = "sol" if name == "oscuro" else "luna"
+        self.theme_btn.configure(text="Modo claro" if name == "oscuro" else "Modo oscuro")
         set_dark_titlebar(self.root, name == "oscuro")
         self.style_preview()
 
@@ -1483,12 +1563,11 @@ class App:
         self.section = name
         for key, sec in self.sections.items():
             sec["frame"].pack_forget()
-            self.tab_buttons[key].configure(style="SegOn.TButton" if key == name
-                                            else "Seg.TButton")
+            self.tab_buttons[key].poner_activo(key == name)
         if name == "reproductor":  # el registro de descargas no hace falta aquí
             self.bottom.pack_forget()
-        elif not self.bottom.winfo_manager():
-            self.bottom.pack(side="bottom", fill="x", pady=(14, 0), before=self.body)
+        elif self.progreso_visible:
+            self.mostrar_progreso()
         self.sections[name]["frame"].pack(fill="both", expand=True)
         if name == "reproductor":
             self.panel.al_mostrar()
@@ -1529,44 +1608,59 @@ class App:
         self.save_settings()
 
     def invitar_apoyo(self):
-        c = THEMES[self.theme]
-        win = tk.Toplevel(self.root)
-        win.title("Apoyar Clipbag")
-        win.transient(self.root)
-        win.resizable(False, False)
-        win.configure(bg=c["bg"])
-        cuerpo = ttk.Frame(win, padding=(22, 18))
-        cuerpo.pack(fill="both", expand=True)
-        ttk.Label(cuerpo, text="♥  ¿Te sirve Clipbag?", style="Heading.TLabel",
-                  foreground=c["accent"]).pack(anchor="w")
-        ttk.Label(cuerpo, wraplength=int(420 * self.root.winfo_fpixels("1i") / 96),
-                  text="Clipbag es gratis y lo seguirá siendo, sin anuncios. Si te ha sido útil "
-                       "y quieres, puedes apoyar el proyecto con lo que gustes. Ayuda a seguir "
-                       "mejorándolo. ¡Gracias por usarlo!").pack(anchor="w", pady=(8, 16))
-        botones = ttk.Frame(cuerpo)
-        botones.pack(fill="x")
-
-        def apoyar():
-            win.destroy()
-            self.abrir_apoyo()
-
         def ya_apoye():
             self.apoyo["apoyo_hecho"] = True
             self.save_settings()
-            win.destroy()
 
-        ttk.Button(botones, text="♥  Apoyar", style="Accent.TButton", command=apoyar).pack(side="left")
-        ttk.Button(botones, text="Ahora no", command=win.destroy).pack(side="right")
-        ttk.Button(botones, text="Ya apoyé", command=ya_apoye).pack(side="right", padx=(0, 8))
+        self.invitacion = self.dialogo(
+            "¿Te sirve Clipbag?",
+            "Clipbag es gratis y lo seguirá siendo, sin anuncios. Si te ha sido útil y quieres, "
+            "puedes apoyar el proyecto con lo que gustes. Ayuda a seguir mejorándolo. "
+            "¡Gracias por usarlo!",
+            [("Apoyar", self.abrir_apoyo, "acento"), ("Ya apoyé", ya_apoye, "suave"),
+             ("Ahora no", None, "texto")], icono="corazon")
+
+    def dialogo(self, titulo, texto, botones, icono=None):
+        """Ventanita con el estilo de la app. botones: [(texto, acción o None, tipo)]."""
+        ui = self.ui
+        win = tk.Toplevel(self.root)
+        win.title(APP_NAME)
+        win.transient(self.root)
+        win.resizable(False, False)
+        win.configure(bg=THEMES[self.theme]["bg"])
+        cuerpo = ui.Marco(win)
+        cuerpo.pack(fill="both", expand=True, padx=ui.px(24), pady=ui.px(20))
+        cab = ui.Marco(cuerpo)
+        cab.pack(fill="x")
+        if icono:
+            tk.Label(cab, text=ui.glifo(icono), font=ui.fuente_iconos(15), bd=0,
+                     bg=THEMES[self.theme]["bg"], fg=THEMES[self.theme]["accent"]
+                     ).pack(side="left", padx=(0, ui.px(10)))
+        ui.Etiqueta(cab, titulo, "subtitulo").pack(side="left")
+        ui.Etiqueta(cuerpo, texto, "texto", wraplength=ui.px(420)).pack(anchor="w",
+                                                                       pady=(ui.px(10), ui.px(18)))
+        fila = ui.Marco(cuerpo)
+        fila.pack(fill="x")
+        for k, (t, accion, tipo) in enumerate(botones):
+            def pulsar(a=accion):
+                win.destroy()
+                if a:
+                    a()
+            b = ui.Boton(fila, t, pulsar, tipo=tipo)
+            if k == 0:
+                b.pack(side="left")
+            else:
+                b.pack(side="right", padx=(ui.px(6), 0))
         self.titulo_oscuro(win)
         win.update_idletasks()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
         y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 3
         win.geometry(f"+{x}+{y}")
         win.bind("<Escape>", lambda e: win.destroy())
-        self.invitacion = win
+        return win
 
     def write(self, text, tag=None):
+        self.mostrar_progreso()
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
         self.log.see("end")
@@ -1597,7 +1691,7 @@ class App:
             os.makedirs(out, exist_ok=True)
             os.startfile(out)
         except OSError as e:
-            messagebox.showerror("Carpeta", f"No se pudo abrir la carpeta:\n{e}")
+            self.aviso(f"No se pudo abrir la carpeta: {e}", "error")
 
     def set_running(self, running):
         self.running = running
@@ -1608,7 +1702,15 @@ class App:
                 sec["go"].configure(state=busy)
                 sec["preview"].configure(state=state)
         self.update_btn.configure(state="disabled" if self.auto_updating else busy)
-        self.stop_btn.configure(state="normal" if running else "disabled")
+        if running:
+            self.play_btn.pack_forget()
+            self.cerrar_prog_btn.pack_forget()
+            self.stop_btn.configure(state="normal")
+            self.stop_btn.pack(side="right")
+        else:
+            self.stop_btn.pack_forget()
+            if not self.cerrar_prog_btn.winfo_manager():
+                self.cerrar_prog_btn.pack(side="right")
 
     def collect_urls(self, name):
         """Links de la sección; en Videos quita los de Spotify (no tienen video)."""
@@ -1617,12 +1719,10 @@ class App:
             spotify = [u for u in urls if is_spotify(u)]
             if spotify:
                 urls = [u for u in urls if not is_spotify(u)]
-                messagebox.showinfo(
-                    "Spotify no tiene videos",
-                    f"Quité {len(spotify)} link(s) de Spotify, porque Spotify solo tiene "
-                    "audio. Pégalos en la sección Música.")
+                self.aviso(f"Quité {len(spotify)} link(s) de Spotify: Spotify solo tiene audio. "
+                           "Pégalos en la sección Música.")
         if not urls:
-            messagebox.showinfo("Sin links", "Pega al menos un link.")
+            self.aviso("Pega al menos un link.")
             return None
         return urls
 
@@ -1661,13 +1761,16 @@ class App:
         footer.pack(side="bottom", fill="x", pady=(10, 0))
         total = ttk.Label(footer, text="", style="Total.TLabel")
         total.pack(side="left")
-        ttk.Button(footer, text="Cerrar", command=self.close_preview).pack(side="right")
-        go = ttk.Button(footer, text=boton, style="Accent.TButton", state="disabled",
-                        command=lambda: self.preview_download(name))
-        go.pack(side="right", padx=(0, 8))
-        rename_btn = ttk.Button(footer, text="Cambiar nombre…", state="disabled",
-                                command=self.rename_selected)
-        rename_btn.pack(side="right", padx=(0, 8))
+        ui = self.ui
+        ui.Boton(footer, "Cerrar", self.close_preview, tipo="texto").pack(side="right")
+        go = ui.Boton(footer, boton, lambda: self.preview_download(name), tipo="acento",
+                      icono="descargar")
+        go.configure(state="disabled")
+        go.pack(side="right", padx=(0, ui.px(8)))
+        rename_btn = ui.Boton(footer, "Cambiar nombre…", self.rename_selected, tipo="suave",
+                              icono="lapiz")
+        rename_btn.configure(state="disabled")
+        rename_btn.pack(side="right", padx=(0, ui.px(8)))
         ttk.Label(body, style="Muted.TLabel",
                   text="Los tamaños con ≈ son aproximados. Nada se baja hasta que pulses "
                        "Descargar. Para cambiarle el nombre a una canción o video, haz doble "
@@ -1849,8 +1952,7 @@ class App:
         if self.running:
             return
         if self.updating:
-            messagebox.showinfo("Actualizar descargador",
-                                "Espera a que termine la actualización y vuelve a intentar.")
+            self.aviso("Espera a que termine la actualización del descargador y vuelve a intentar.")
             return
         spec, v = SECTIONS[name], self.vars[name]
         urls = self.collect_urls(name)
@@ -1865,7 +1967,7 @@ class App:
         try:
             os.makedirs(out, exist_ok=True)
         except OSError as e:
-            messagebox.showerror("Carpeta", f"No se pudo crear la carpeta:\n{e}")
+            self.aviso(f"No se pudo crear la carpeta: {e}", "error")
             return
         self.carpeta_de(name)[0].set(out)
         self.save_settings()
@@ -2055,7 +2157,7 @@ class App:
             import reproductor
             if any(os.path.splitext(p)[1].lower() in reproductor.AUDIO_EXTS and os.path.exists(p)
                    for p in self.bajados):
-                self.play_btn.pack(side="left", padx=(8, 0))
+                self.play_btn.pack(side="right", padx=(0, self.ui.px(6)))
             self.panel.descargas_terminadas()
             if not cancelled and c["ok"]:
                 self.contar_para_apoyo()
@@ -2065,25 +2167,26 @@ class App:
             self.update_btn.configure(text="Actualizar descargador")
             self.set_running(self.running)
             if estado == "error":
-                messagebox.showerror("No se pudo actualizar", mensaje)
+                self.estado_motor.configure(text="No se pudo actualizar el descargador.")
+                self.aviso(mensaje.split("\n\n")[0], "error")
                 return
             if estado == "lista":
                 version = versiones_instaladas(LIB_NEW).get("yt-dlp", "")
                 if self.instalar_ahora():
                     mensaje = (f"Listo: el descargador ya está actualizado (yt-dlp {version}). "
                                "Puedes seguir descargando.")
-            self.write(mensaje, "ok" if estado == "lista" else "dim")
-            messagebox.showinfo("Actualizar descargador", mensaje)
+            self.estado_motor.configure(text=mensaje.split(".")[0] + ".")
+            self.aviso(mensaje, "ok")
         elif kind == "version_nueva":
             _, version, pagina = msg
-            self.write(f"★ Hay una versión nueva de {APP_NAME}: {version} (tienes la {APP_VERSION}).", "ok")
-            if messagebox.askyesno(
-                    "Hay una versión nueva",
-                    f"Ya salió {APP_NAME} {version} (tienes la {APP_VERSION}).\n\n"
-                    "¿Abrir la página para descargarla? Descomprime el archivo encima de esta "
-                    "carpeta y tus ajustes, playlists y letras se quedan como están."):
-                import webbrowser
-                webbrowser.open(pagina)
+            import webbrowser
+            self.estado_motor.configure(text=f"★ Ya salió {APP_NAME} {version}.")
+            self.dialogo("Hay una versión nueva",
+                         f"Ya salió {APP_NAME} {version} (tienes la {APP_VERSION}). Descárgala y "
+                         "descomprime el archivo encima de esta carpeta: tus ajustes, playlists y "
+                         "letras se quedan como están.",
+                         [("Descargar", lambda: webbrowser.open(pagina), "acento"),
+                          ("Ahora no", None, "texto")], icono="descargar")
         elif kind == "auto_updated":
             _, estado, mensaje = msg
             self.auto_updating = False
@@ -2092,14 +2195,14 @@ class App:
             if estado == "lista":
                 version = versiones_instaladas(LIB_NEW).get("yt-dlp", "")
                 if self.instalar_ahora():
-                    self.write(f"✓ El descargador se actualizó solo (yt-dlp {version}).", "ok")
+                    self.estado_motor.configure(text=f"✓ Descargador actualizado (yt-dlp {version}).")
                 else:
-                    self.write("✓ Se descargó una versión nueva del descargador; se usará la "
-                               "próxima vez que abras la app.", "ok")
+                    self.estado_motor.configure(text="✓ Hay una versión nueva del descargador: se "
+                                                     "usará al volver a abrir la app.")
             elif estado == "al_dia":
-                self.write("✓ El descargador está al día.", "dim")
+                self.estado_motor.configure(text="✓ Descargador al día.")
             else:
-                self.write("• " + mensaje.splitlines()[0], "dim")
+                self.estado_motor.configure(text="• " + mensaje.splitlines()[0])
 
 
 def mostrar_ventana_abierta():

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta privada de la app donde se baja la versión nueva antes de instalarla -->
+<paths>
+    <external-files-path name="actualizaciones" path="Download/" />
+</paths>
