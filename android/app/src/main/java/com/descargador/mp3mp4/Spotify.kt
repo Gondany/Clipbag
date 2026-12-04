@@ -116,7 +116,7 @@ object Spotify {
 
             val duraciones = YoutubeDLRequest(ids.map { "https://music.youtube.com/watch?v=$it" })
                 .addOption("--skip-download").addOption("--no-warnings").addOption("--ignore-errors")
-                .addOption("-O", "%(id)s|%(duration)s")
+                .addOption("-O", "%(id)s|%(duration)s").addOption("--extractor-args", Motor.SIN_JS)
             val salida = try {
                 YoutubeDL.execute(duraciones, Motor.PROCESO, false, null).out
             } catch (e: YoutubeDL.CanceledException) {

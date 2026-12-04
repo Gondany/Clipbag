@@ -42,7 +42,7 @@ except Exception:
     pass
 
 APP_NAME = "Clipbag"
-APP_VERSION = "1.6"
+APP_VERSION = "1.6.1"
 REPO = "Gondany/Clipbag"   # donde se publican las versiones (GitHub)
 APOYO_URL = "https://ko-fi.com/gondany"  # donaciones voluntarias (la app siempre es gratis)
 APOYO_CADA = 20             # descargas entre cada recordatorio

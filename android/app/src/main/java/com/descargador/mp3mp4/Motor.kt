@@ -13,6 +13,9 @@ object Motor {
     const val PROCESO = "descarga"
     const val PROCESO_VISTA = "vista"
 
+    /** Para consultas que solo leen datos (título, duración): no hace falta resolver el JavaScript de YouTube. */
+    const val SIN_JS = "youtube:player_skip=js"
+
     @Volatile
     var cancelado = false
 
@@ -118,6 +121,36 @@ object Motor {
     fun cancelar() {
         cancelado = true
         YoutubeDL.destroyProcessById(PROCESO)
+        cerrarHuerfanos()
+    }
+
+    /**
+     * Al cancelar, yt-dlp se cierra pero sus procesos hijos (QuickJS, ffmpeg) siguen vivos un rato,
+     * gastando batería y frenando lo siguiente que se baje. Cierra los que se quedaron sin su yt-dlp.
+     */
+    fun cerrarHuerfanos() {
+        Thread {
+            try {
+                Thread.sleep(500)
+                val yo = android.os.Process.myPid()
+                val procesos = File("/proc").listFiles()?.mapNotNull { d ->
+                    val pid = d.name.toIntOrNull() ?: return@mapNotNull null
+                    if (pid == yo) return@mapNotNull null
+                    val cmd = runCatching { File(d, "cmdline").readText().replace('\u0000', ' ') }.getOrNull()
+                        ?: return@mapNotNull null
+                    val padre = runCatching {
+                        File(d, "stat").readText().substringAfterLast(')').trim().split(' ')[1].toInt()
+                    }.getOrDefault(-1)
+                    Triple(pid, padre, cmd)
+                } ?: return@Thread
+                val pythons = procesos.filter { "libpython" in it.third }.map { it.first }.toSet()
+                for ((pid, padre, cmd) in procesos) {
+                    val hijo = "libqjs.so" in cmd || "libffmpeg.so" in cmd || "libffprobe.so" in cmd
+                    if (hijo && padre != yo && padre !in pythons) android.os.Process.killProcess(pid)
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
     }
 
     // ---------------------------------------------------------- opciones

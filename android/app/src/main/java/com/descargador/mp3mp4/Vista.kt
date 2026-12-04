@@ -31,6 +31,7 @@ object Vista {
     fun cancelar() {
         cancelada = true
         YoutubeDL.destroyProcessById(Motor.PROCESO_VISTA)
+        Motor.cerrarHuerfanos()
     }
 
     fun duracion(segundos: Double?): String {
@@ -139,6 +140,9 @@ object Vista {
             r.addOption("--flat-playlist")
             r.addOption(if (op.listaCompleta) "--yes-playlist" else "--no-playlist")
             r.addOption("--cache-dir", Motor.cacheDir(ctx))
+            // La vista previa solo necesita título, duración y tamaños: sin resolver el JavaScript de YouTube
+            // (QuickJS tarda unos 15 s en el celular) da el mismo resultado en un tercio del tiempo.
+            r.addOption("--extractor-args", Motor.SIN_JS)
             try {
                 val info = JSONObject(YoutubeDL.execute(r, Motor.PROCESO_VISTA, false, null).out)
                 if (info.texto("_type") == "playlist") {
