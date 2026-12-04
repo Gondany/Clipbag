@@ -1,15 +1,20 @@
 # Clipbag
 
-Baja música y videos de YouTube, Spotify, TikTok, Facebook y muchos sitios más, y escúchalos en su propio reproductor, sin anuncios.
+Baja música y videos de YouTube, Spotify, TikTok, Facebook y muchos sitios más, y escúchalos en su propio reproductor, sin anuncios. Para **Android** y **Windows**.
 
 ## Descargar
 
-👉 **[Descargar Clipbag para Android](https://github.com/Gondany/Clipbag/releases/latest)**
+👉 **[Descargar Clipbag](https://github.com/Gondany/Clipbag/releases/latest)**
 
-En esa página, en **Assets**, toca **`Clipbag.apk`** (sirve en casi todos los celulares).
-Solo si tu celular es muy viejo (de 32 bits) usa **`Clipbag-32bits.apk`**.
+En esa página, en **Assets**:
 
-## Cómo instalarla
+| Para | Archivo |
+|---|---|
+| Celular Android (casi todos) | **`Clipbag.apk`** |
+| Celular Android muy viejo (32 bits) | `Clipbag-32bits.apk` |
+| Computadora con Windows 10 u 11 | **`Clipbag-PC.zip`** |
+
+## Instalar en el celular
 
 1. Abre el link de arriba **desde tu celular** y descarga `Clipbag.apk`.
 2. Si el navegador avisa que «el archivo puede ser dañino», toca **Descargar de todas formas**.
@@ -20,6 +25,14 @@ Solo si tu celular es muy viejo (de 32 bits) usa **`Clipbag-32bits.apk`**.
 
 Necesita Android 7 o más nuevo.
 
+## Instalar en la computadora
+
+1. Descarga `Clipbag-PC.zip` y descomprímelo donde quieras (clic derecho → **Extraer todo**).
+2. Abre **`Clipbag.exe`** dentro de la carpeta `Clipbag`.
+3. Si Windows dice «Windows protegió tu PC», toca **Más información → Ejecutar de todas formas**.
+
+No hace falta instalar nada más: todo lo que usa va dentro de la carpeta. Necesita Windows 10 u 11 de 64 bits.
+
 ## Qué hace
 
 **Descargar**
@@ -28,21 +41,24 @@ Necesita Android 7 o más nuevo.
 - «Solo el audio» de un video: para ASMR, podcasts o música (va a *Música / YT Audios*).
 - Canciones, álbumes y listas de Spotify y de YouTube.
 - Vista previa antes de bajar, con la opción de cambiarle el nombre a cada archivo.
-- Comparte un link desde YouTube, TikTok o Spotify directo a Clipbag.
+- En el celular: comparte un link desde YouTube, TikTok o Spotify directo a Clipbag.
 - No vuelve a bajar lo que ya tienes.
 
 **Reproductor**
-- Toda la música del celular: Canciones, Otros audios (ASMR, clips) y Videos.
-- Sigue sonando con la pantalla apagada, con controles en la notificación.
+- Toda tu música: Canciones, Otros audios (ASMR, clips) y Videos.
+- Sigue sonando en segundo plano (en el celular, con la pantalla apagada y controles en la notificación; en la computadora, con las teclas multimedia del teclado).
 - Letras sincronizadas, con ajuste de tiempo y romaji para canciones en japonés.
 - Playlists, aleatorio, repetir y temporizador para dormir.
-- Videos con ventana flotante.
 - Eliminar una canción sin dejar rastro.
 
 ## Actualizaciones
 
 - El descargador se actualiza solo cada vez que abres la app (así sigue funcionando cuando los sitios cambian).
-- Cuando sale una versión nueva de la app, la propia app te avisa y te lleva a descargarla. Se instala encima: tus canciones, playlists y ajustes se quedan.
+- Cuando sale una versión nueva de Clipbag, la propia app te avisa y te lleva a descargarla.
+  - Celular: se instala encima.
+  - Computadora: descomprime el `.zip` nuevo encima de tu carpeta `Clipbag`.
+
+  En los dos casos tus canciones, playlists y ajustes se quedan.
 
 ## Uso responsable
 
@@ -50,12 +66,17 @@ Clipbag es para uso personal. Descarga solo contenido que tengas derecho a guard
 
 ## Código y licencia
 
-El código de la app está en la carpeta [`android`](android). Se distribuye bajo la licencia GPL-3.0 (ver [LICENSE](LICENSE)).
+El código está en [`android`](android) (app del celular) y [`pc`](pc) (app de Windows). Se distribuye bajo la licencia GPL-3.0 (ver [LICENSE](LICENSE)).
 
 Usa estos proyectos de código abierto:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) ·
+[spotDL](https://github.com/spotDL/spotify-downloader) ·
 [youtubedl-android](https://github.com/yausername/youtubedl-android) ·
 [FFmpeg](https://ffmpeg.org) ·
+[Deno](https://deno.com) ·
 [AndroidX Media3](https://github.com/androidx/media) ·
 [Kuromoji](https://github.com/atilika/kuromoji) ·
+[Janome](https://github.com/mocobeta/janome) ·
+[mutagen](https://github.com/quodlibet/mutagen) ·
+[Pillow](https://python-pillow.org) ·
 letras de [LRCLIB](https://lrclib.net).

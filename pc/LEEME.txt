@@ -1,0 +1,38 @@
+CLIPBAG PARA WINDOWS - versión 1.4
+Baja música y videos de YouTube, Spotify, TikTok, Facebook y muchos sitios más, y escúchalos
+en su propio reproductor, sin anuncios.
+
+CÓMO EMPEZAR
+  1. Descomprime este .zip donde quieras (por ejemplo en Documentos). Queda la carpeta «Clipbag».
+  2. Abre «Clipbag.exe».
+     Si Windows dice «Windows protegió tu PC», toca «Más información» y luego
+     «Ejecutar de todas formas» (pasa con programas que no son de una tienda).
+  3. Listo. No hace falta instalar nada más: todo lo que usa va dentro de esta carpeta.
+     Para tenerla a mano: clic derecho en Clipbag.exe → «Mostrar más opciones» →
+     «Enviar a» → «Escritorio (crear acceso directo)».
+
+DÓNDE QUEDA LO QUE BAJAS
+  Música ............ Música\YT MP3
+  Videos ............ Videos\YT Videos
+  «Solo el audio» ... Música\YT Audios
+  (se puede cambiar en cada sección con «Cambiar…»)
+
+ACTUALIZACIONES
+  - El descargador se actualiza solo cada vez que abres la app.
+  - Cuando sale una versión nueva de Clipbag, la app te avisa. Descarga el .zip nuevo y
+    descomprímelo ENCIMA de esta carpeta (reemplazando los archivos): tus ajustes, playlists y
+    letras guardadas se quedan.
+
+NECESITA
+  Windows 10 u 11 de 64 bits e internet para descargar.
+
+USO RESPONSABLE
+  Clipbag es para uso personal. Descarga solo contenido que tengas derecho a guardar y respeta
+  los derechos de autor y las condiciones de cada sitio.
+
+CÓDIGO Y LICENCIAS
+  Código: https://github.com/Gondany/Clipbag (licencia GPL-3.0).
+  Incluye: Python (licencia PSF), yt-dlp (Unlicense), spotDL (MIT), FFmpeg (GPL, ver
+  herramientas\ffmpeg\LICENSE.txt), Deno (MIT), Pillow (MIT-CMU), mutagen (GPL-2.0),
+  Janome (Apache-2.0) y las demás librerías dentro de «librerias» y «complementos», cada una
+  con su licencia en su carpeta *.dist-info.
