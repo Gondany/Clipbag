@@ -163,6 +163,8 @@ fun PantallaPrincipal(
     val version by Estado.versionMotor.collectAsState()
     val compartido by Estado.compartido.collectAsState()
     val recientes by Estado.recientes.collectAsState()
+    val piezas by Estado.piezas.collectAsState()
+    var verAjustes by remember { mutableStateOf(false) }
 
     var seccion by remember { mutableStateOf(if (ajustes.seccion == "videos") Seccion.VIDEOS else Seccion.MUSICA) }
     var linksMusica by rememberSaveable { mutableStateOf("") }
@@ -255,7 +257,7 @@ fun PantallaPrincipal(
     fun descargar(nombres: Map<String, String> = emptyMap()) {
         if (ocupado || !listo) return
         if (actualizando) {
-            aviso = "Actualizar descargador" to "Espera a que termine la actualización y vuelve a intentar."
+            aviso = "Actualizando el descargador" to "Espera a que termine la actualización y vuelve a intentar."
             return
         }
         val urls = enlaces() ?: return
@@ -298,12 +300,8 @@ fun PantallaPrincipal(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // Encabezado
-            Encabezado(oscuro, cambiarTema)
-            Text(
-                "Descarga música y videos de YouTube, Spotify, TikTok y más, en la mejor calidad.",
-                color = p.tenue, fontSize = 13.sp
-            )
-            Spacer(Modifier.height(14.dp))
+            Encabezado(oscuro, cambiarTema) { verAjustes = true }
+            Spacer(Modifier.height(12.dp))
 
             // Pestañas
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,86 +310,49 @@ fun PantallaPrincipal(
             }
             Spacer(Modifier.height(14.dp))
 
-            Text(
-                if (musica) "Pega links de YouTube, Spotify, SoundCloud, TikTok y más, uno por línea. Sirven canciones, álbumes y listas."
-                else "Pega links de YouTube, TikTok, Facebook, Twitter/X, Reddit y más, uno por línea. También sirven listas.",
-                color = p.tenue, fontSize = 13.sp
-            )
-            Text("Tip: en YouTube o TikTok toca «Compartir» y elige esta app.", color = p.tenue, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
             val links = if (musica) linksMusica else linksVideos
             OutlinedTextField(
                 value = links,
                 onValueChange = { if (musica) linksMusica = it else linksVideos = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 110.dp, max = 220.dp),
+                    .heightIn(min = 96.dp, max = 200.dp),
                 textStyle = TextStyle(fontSize = 14.sp, color = p.texto),
-                placeholder = { Text("Pega aquí tus links…", color = p.tenue) },
+                placeholder = {
+                    Text(if (musica) "Pega links de canciones, álbumes o playlists" else "Pega links de videos",
+                        color = p.tenue, fontSize = 14.sp)
+                },
                 shape = RoundedCornerShape(16.dp),
                 colors = coloresCampo(),
             )
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BotonSecundario("Pegar") {
                     portapapeles.getText()?.text?.let { pegado ->
                         if (musica) linksMusica = unir(linksMusica, pegado) else linksVideos = unir(linksVideos, pegado)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                BotonSecundario("Limpiar") { if (musica) linksMusica = "" else linksVideos = "" }
+                if (links.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    BotonSecundario("Limpiar") { if (musica) linksMusica = "" else linksVideos = "" }
+                }
                 Spacer(Modifier.weight(1f))
                 val n = extraerLinks(links).size
-                Text("$n link" + if (n == 1) "" else "s", color = p.tenue, fontSize = 13.sp)
+                if (n > 0) Text("$n link" + if (n == 1) "" else "s", color = p.tenue, fontSize = 13.sp)
             }
             Spacer(Modifier.height(12.dp))
 
-            // Calidad y opciones
-            Tarjeta("Calidad y opciones") {
+            // Opciones, en chips (se abren solo si quieres cambiarlas)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (musica) {
-                    Opcion("MP3 a 320 kbps: la máxima calidad en MP3, se reproduce en todo", fmtMusica == "mp3") { fmtMusica = "mp3"; ajustes.formatoMusica = "mp3" }
-                    Opcion("Audio original sin recodificar (Opus o M4A): máxima fidelidad", fmtMusica == "original") { fmtMusica = "original"; ajustes.formatoMusica = "original" }
+                    ChipMenu(FORMATOS_MUSICA, fmtMusica) { fmtMusica = it; ajustes.formatoMusica = it }
+                    ChipInterruptor("Álbum o lista completa", listaMusica) { listaMusica = it; ajustes.listaMusica = it }
                 } else {
-                    Opcion("MKV: la mejor imagen y sonido posibles", fmtVideo == "video") { fmtVideo = "video"; ajustes.formatoVideo = "video" }
-                    Opcion("MP4: compatible con todo (galería, WhatsApp); llega hasta 1080p", fmtVideo == "video_mp4") { fmtVideo = "video_mp4"; ajustes.formatoVideo = "video_mp4" }
-                    Opcion("Solo el audio (MP3): para ASMR, podcasts o música de un video. Va a Música / YT Audios", fmtVideo == "audio") { fmtVideo = "audio"; ajustes.formatoVideo = "audio" }
-                    if (fmtVideo != "audio") {
-                        Text("Calidad:", color = p.texto, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CALIDADES.forEach { (clave, nombre) -> Pildora(nombre, calidad == clave) { calidad = clave; ajustes.calidadVideo = clave } }
-                        }
-                        Text("Si el video no llega a esa calidad, se baja la mejor que tenga por debajo.", color = p.tenue, fontSize = 12.sp)
-                    }
+                    ChipMenu(FORMATOS_VIDEO, fmtVideo) { fmtVideo = it; ajustes.formatoVideo = it }
+                    if (fmtVideo != "audio") ChipMenu(CALIDADES, calidad) { calidad = it; ajustes.calidadVideo = it }
+                    ChipInterruptor("Lista completa", listaVideos) { listaVideos = it; ajustes.listaVideos = it }
                 }
-                Spacer(Modifier.height(6.dp))
-                Casilla(
-                    if (musica) "Si el link de una canción trae una lista, bajar la lista completa (las de Spotify siempre bajan completas)"
-                    else "Si el link de un video trae una lista, bajar la lista completa",
-                    if (musica) listaMusica else listaVideos
-                ) { if (musica) listaMusica = it else listaVideos = it }
-                Casilla(
-                    if (musica) "Saltar canciones que ya bajé antes" else "Saltar videos que ya bajé antes",
-                    if (musica) saltarMusica else saltarVideos
-                ) { if (musica) saltarMusica = it else saltarVideos = it }
-                Spacer(Modifier.height(6.dp))
-                val soloAudio = !musica && fmtVideo == "audio"
-                Text(
-                    when {
-                        musica -> "Guardar música en:  Música /"
-                        soloAudio -> "Guardar audios en:  Música /"
-                        else -> "Guardar videos en:  Películas /"
-                    },
-                    color = p.texto, fontSize = 14.sp,
-                )
-                OutlinedTextField(
-                    value = when { musica -> carpetaMusica; soloAudio -> carpetaAudios; else -> carpetaVideos },
-                    onValueChange = { when { musica -> carpetaMusica = it; soloAudio -> carpetaAudios = it; else -> carpetaVideos = it } },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(fontSize = 14.sp, color = p.texto),
-                    colors = coloresCampo(),
-                )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -404,56 +365,63 @@ fun PantallaPrincipal(
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     modifier = Modifier.weight(1f),
-                ) { Text(when { musica -> "Descargar música"; fmtVideo == "audio" -> "Descargar audios"; else -> "Descargar videos" }, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                ) {
+                    androidx.compose.material3.Icon(Iconos.Descargar, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Descargar", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
                 Spacer(Modifier.width(8.dp))
                 BotonSecundario("Vista previa", enabled = listo && !ocupado) { abrirVista() }
             }
-            Spacer(Modifier.height(14.dp))
-
-            // Progreso y registro (compartidos por las dos secciones)
-            Text(texto, color = p.texto, fontSize = 14.sp)
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { progreso.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = p.acento,
-                trackColor = p.seg,
-                drawStopIndicator = {},
-            )
+            if (!listo && errorMotor == null) {
+                Text("Preparando el motor de descargas…", color = p.tenue, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            }
             errorMotor?.let {
                 Text("No se pudo preparar el motor: $it\nCierra la app y vuelve a abrirla.", color = p.mal, fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 6.dp))
+                    modifier = Modifier.padding(top = 8.dp))
             }
-            // al terminar: escuchar o ver al instante lo que se acaba de bajar
-            if (!ocupado && recientes.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = { alReproducir(recientes) },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.acento, contentColor = p.acentoTexto),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    androidx.compose.material3.Icon(Iconos.Reproducir, null, Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
-                    val n = recientes.size
-                    Text(if (n == 1) "Reproducir lo que bajaste" else "Reproducir lo que bajaste ($n)", fontWeight = FontWeight.SemiBold)
+
+            // Descargas: una tarjeta por canción o video
+            if (ocupado || piezas.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (ocupado) "Descargando" else "Descargas", color = p.texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        val listos = piezas.count { it.fase == Fase.LISTO }
+                        val omitidos = piezas.count { it.fase == Fase.OMITIDO }
+                        val fallos = piezas.count { it.fase == Fase.ERROR }
+                        val partes = buildList {
+                            if (listos > 0) add("$listos " + if (listos == 1) "lista" else "listas")
+                            if (omitidos > 0) add("$omitidos ya la" + if (omitidos == 1) " tenías" else "s tenías")
+                            if (fallos > 0) add("$fallos con error")
+                        }
+                        if (partes.isNotEmpty()) Text(partes.joinToString(" · "), color = p.tenue, fontSize = 13.sp)
+                    }
+                    if (ocupado) TextButton(onClick = { Motor.cancelar() }) { Text("Cancelar", color = p.acento, fontWeight = FontWeight.SemiBold) }
+                    else TextButton(onClick = { Estado.piezas.value = emptyList(); Estado.recientes.value = emptyList() }) {
+                        Text("Limpiar", color = p.tenue)
+                    }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Registro(registro)
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BotonSecundario("Cancelar", enabled = ocupado) { Motor.cancelar() }
-                Spacer(Modifier.weight(1f))
-                BotonSecundario(if (actualizando) "Actualizando…" else "Actualizar descargador",
-                    enabled = listo && !ocupado && !actualizando) { actualizar() }
-            }
-            if (version.isNotBlank()) {
-                Text("Motor: yt-dlp $version", color = p.tenue, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(6.dp))
+                if (ocupado && piezas.isEmpty()) TarjetaPieza(Pieza(-1, "", Fase.BUSCANDO)) {}
+                piezas.forEach { pieza ->
+                    TarjetaPieza(pieza) { pieza.uri?.let { alReproducir(listOf(it)) } }
+                }
+                // al terminar: escuchar o ver al instante lo que se acaba de bajar
+                if (!ocupado && recientes.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { alReproducir(recientes) },
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acento, contentColor = p.acentoTexto),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        androidx.compose.material3.Icon(Iconos.Reproducir, null, Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Reproducir todo (${recientes.size})", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -466,6 +434,21 @@ fun PantallaPrincipal(
             title = { Text(titulo, color = p.texto) },
             text = { Text(mensaje, color = p.texto) },
             containerColor = p.superficie,
+        )
+    }
+
+    if (verAjustes) {
+        DialogoAjustes(
+            version = version, actualizando = actualizando, ocupado = ocupado, listo = listo,
+            saltarMusica = saltarMusica, saltarVideos = saltarVideos,
+            carpetaMusica = carpetaMusica, carpetaVideos = carpetaVideos, carpetaAudios = carpetaAudios,
+            alCambiarSaltarMusica = { saltarMusica = it; ajustes.saltarMusica = it },
+            alCambiarSaltarVideos = { saltarVideos = it; ajustes.saltarVideos = it },
+            alCambiarCarpetaMusica = { carpetaMusica = it },
+            alCambiarCarpetaVideos = { carpetaVideos = it },
+            alCambiarCarpetaAudios = { carpetaAudios = it },
+            alActualizar = { actualizar() },
+            alCerrar = { guardarAjustes(); verAjustes = false },
         )
     }
 

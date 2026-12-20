@@ -28,6 +28,8 @@ object Motor {
         fun terminado(archivo: File, origen: Pair<String, String>? = null)
         fun omitido(que: String)
         fun error(texto: String)
+        /** En qué va cada canción o video (para las tarjetas de la pantalla). */
+        fun pieza(titulo: String, fase: Fase, progreso: Float? = null) {}
     }
 
     // ---------------------------------------------------------------- inicio
@@ -237,7 +239,7 @@ object Motor {
         "has been removed" to "este video ya no existe.",
         "unsupported url" to "este link no es de un sitio compatible o no lleva a un video.",
         "http error 404" to "esa página no existe (error 404). Revisa que el link esté completo.",
-        "http error 403" to "el sitio no dejó bajarlo (error 403). Pulsa «Actualizar descargador» y vuelve a intentar.",
+        "http error 403" to "el sitio no dejó bajarlo (error 403). Ve a Ajustes → «Buscar actualización ahora» y vuelve a intentar.",
         "only works when logged-in" to "este sitio pide iniciar sesión para bajar este video.",
         "authentication is required" to "este sitio pide iniciar sesión para bajar este video.",
         "login required" to "este sitio pide iniciar sesión para bajar este video.",
@@ -250,8 +252,8 @@ object Motor {
         "getaddrinfo failed" to "no hay conexión a internet.",
         "timed out" to "la página tardó demasiado en responder. Revisa tu internet.",
         "drm protected" to "este video tiene protección anticopia (DRM) y no se puede bajar.",
-        "requested format is not available" to "no encontré un formato que se pueda bajar. Pulsa «Actualizar descargador» y vuelve a intentar.",
-        "no video formats found" to "no encontré un formato que se pueda bajar. Pulsa «Actualizar descargador» y vuelve a intentar.",
+        "requested format is not available" to "no encontré un formato que se pueda bajar. Ve a Ajustes → «Buscar actualización ahora» y vuelve a intentar.",
+        "no video formats found" to "no encontré un formato que se pueda bajar. Ve a Ajustes → «Buscar actualización ahora» y vuelve a intentar.",
     )
 
     /** Convierte un error de yt-dlp en una frase clara. Si no se conoce, lo deja tal cual. */
@@ -331,13 +333,24 @@ object Motor {
                 when {
                     linea.startsWith("[download] Downloading item ") ->
                         posicion = " · " + linea.substringAfter("Downloading item ").replace(" of ", " de ").trim()
-                    linea.startsWith("[download] Destination: ") -> titulo = tituloDe(linea)
+                    linea.startsWith("[download] Destination: ") -> {
+                        titulo = tituloDe(linea)
+                        avisos.pieza(titulo, Fase.BAJANDO, 0f)
+                    }
                     linea.contains("has already been recorded in the archive") ->
                         avisos.omitido(linea.removePrefix("[download]").substringBefore(" has already").trim().trimEnd(':'))
-                    linea.startsWith("[ExtractAudio]") -> avisos.estado("$prefijo$posicion · $trabajoTexto: $titulo", 1f)
-                    linea.startsWith("[Merger]") -> avisos.estado("$prefijo$posicion · Uniendo video y audio: $titulo", 1f)
-                    linea.startsWith("[download]") && linea.contains("%") && pct >= 0 ->
+                    linea.startsWith("[ExtractAudio]") -> {
+                        avisos.estado("$prefijo$posicion · $trabajoTexto: $titulo", 1f)
+                        avisos.pieza(titulo, Fase.CONVIRTIENDO)
+                    }
+                    linea.startsWith("[Merger]") -> {
+                        avisos.estado("$prefijo$posicion · Uniendo video y audio: $titulo", 1f)
+                        avisos.pieza(titulo, Fase.UNIENDO)
+                    }
+                    linea.startsWith("[download]") && linea.contains("%") && pct >= 0 -> {
                         avisos.estado("$prefijo$posicion · Bajando: $titulo  ${pct.toInt()} %", pct / 100f)
+                        if (titulo.isNotEmpty()) avisos.pieza(titulo, Fase.BAJANDO, pct / 100f)
+                    }
                     titulo.isEmpty() && linea.startsWith("[") -> avisos.estado("$prefijo$posicion · Buscando…", null)
                 }
                 revisar()
@@ -381,6 +394,7 @@ object Motor {
                 continue
             }
             avisos.estado("$donde · Buscando en YouTube Music: ${c.nombre}", null)
+            avisos.pieza(c.nombre, Fase.BUSCANDO)
             val enlace = try {
                 Spotify.buscarEnYoutube(c)
             } catch (e: YoutubeDL.CanceledException) {
@@ -420,10 +434,13 @@ object Motor {
             )
             try {
                 YoutubeDL.execute(r, PROCESO, false) { pct, _, linea ->
-                    if (linea.startsWith("[download]") && linea.contains("%") && pct >= 0)
+                    if (linea.startsWith("[download]") && linea.contains("%") && pct >= 0) {
                         avisos.estado("$donde · Bajando: ${c.nombre}  ${pct.toInt()} %", pct / 100f)
-                    else if (linea.startsWith("[ExtractAudio]"))
+                        avisos.pieza(c.nombre, Fase.BAJANDO, pct / 100f)
+                    } else if (linea.startsWith("[ExtractAudio]")) {
                         avisos.estado("$donde · $trabajoTexto: ${c.nombre}", 1f)
+                        avisos.pieza(c.nombre, Fase.CONVIRTIENDO)
+                    }
                 }
             } catch (e: YoutubeDL.CanceledException) {
                 throw e

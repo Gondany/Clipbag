@@ -33,7 +33,7 @@ import androidx.palette.graphics.Palette
 
 /** Encabezado común: el nombre de la app y el botón de modo claro/oscuro. */
 @Composable
-fun Encabezado(oscuro: Boolean, cambiarTema: () -> Unit) {
+fun Encabezado(oscuro: Boolean, cambiarTema: () -> Unit, alAjustes: (() -> Unit)? = null) {
     val p = LocalPaleta.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Clipbag", color = p.texto, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
@@ -41,6 +41,7 @@ fun Encabezado(oscuro: Boolean, cambiarTema: () -> Unit) {
         IconButton(onClick = cambiarTema) {
             Icon(if (oscuro) Iconos.Sol else Iconos.Luna, if (oscuro) "Modo claro" else "Modo oscuro", tint = p.texto)
         }
+        if (alAjustes != null) IconButton(onClick = alAjustes) { Icon(Iconos.Ajustes, "Ajustes", tint = p.texto) }
     }
 }
 

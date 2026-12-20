@@ -42,7 +42,7 @@ except Exception:
     pass
 
 APP_NAME = "Clipbag"
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.7"
 REPO = "Gondany/Clipbag"   # donde se publican las versiones (GitHub)
 APOYO_URL = "https://ko-fi.com/gondany"  # donaciones voluntarias (la app siempre es gratis)
 APOYO_CADA = 20             # descargas entre cada recordatorio
@@ -475,7 +475,7 @@ ERRORES_CONOCIDOS = [  # (texto que pone yt-dlp, explicación en español)
     ("has been removed", "este video ya no existe."),
     ("unsupported url", "este link no es de un sitio compatible o no lleva a un video."),
     ("http error 404", "esa página no existe (error 404). Revisa que el link esté completo."),
-    ("http error 403", "el sitio no dejó bajarlo (error 403). Pulsa «Actualizar descargador» "
+    ("http error 403", "el sitio no dejó bajarlo (error 403). Ve a Ajustes → «Buscar actualización» "
                        "y vuelve a intentar."),
     ("only works when logged-in", "este sitio pide iniciar sesión para bajar este video."),
     ("authentication is required", "este sitio pide iniciar sesión para bajar este video."),
@@ -489,9 +489,9 @@ ERRORES_CONOCIDOS = [  # (texto que pone yt-dlp, explicación en español)
     ("timed out", "la página tardó demasiado en responder. Revisa tu internet."),
     ("drm protected", "este video tiene protección anticopia (DRM) y no se puede bajar."),
     ("requested format is not available", "no encontré un formato que se pueda bajar. Pulsa "
-                                          "«Actualizar descargador» y vuelve a intentar."),
+                                          "Ajustes → «Buscar actualización» y vuelve a intentar."),
     ("no video formats found", "no encontré un formato que se pueda bajar. Pulsa "
-                               "«Actualizar descargador» y vuelve a intentar."),
+                               "Ajustes → «Buscar actualización» y vuelve a intentar."),
 ]
 
 
@@ -1038,12 +1038,184 @@ def run_preview(urls, out, fmt, quality, whole_list, skip_repeated, ffmpeg_dir, 
     q.put(("pv_done",))
 
 
+# ------------------------------------------------------------- lista de descargas
+NOVEDADES = [
+    "Pantalla de descargas más limpia: menos texto y opciones a la vista.",
+    "Cada canción o video aparece en una lista con su avance; al terminar, «Reproducir».",
+    "Nueva sección Ajustes: carpetas, el descargador, novedades y licencias.",
+]
+
+LICENCIAS = (
+    "Clipbag — GPL-3.0 (código en GitHub)\n"
+    "yt-dlp — Unlicense\n"
+    "spotDL — MIT\n"
+    "FFmpeg — LGPL/GPL\n"
+    "Python — PSF License\n"
+    "mutagen — GPL-2.0\n"
+    "Pillow — MIT-CMU (HPND)\n"
+    "Janome (romaji) — Apache 2.0\n"
+    "Letras sincronizadas — LRCLIB (lrclib.net)"
+)
+
+VIDEO_EXTS = (".mp4", ".mkv", ".webm", ".mov")
+
+
+class ListaDescargas:
+    """Una fila por canción o video: en qué va y, al terminar, un botón para reproducirla."""
+    ACTIVAS = ("buscando", "bajando", "procesando")
+
+    def __init__(self, app, padre):
+        self.app, self.ui = app, app.ui
+        ui = self.ui
+        self.cv = tk.Canvas(padre, height=ui.px(190), highlightthickness=0, bd=0)
+        self.cv.pack(fill="both", expand=True)
+        self.dentro = ui.Marco(self.cv, fondo="surface")
+        self.ventana = self.cv.create_window(0, 0, window=self.dentro, anchor="nw")
+        self.dentro.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
+        self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self.ventana, width=e.width))
+        self._rueda_en(self.cv)
+        self._rueda_en(self.dentro)
+        self.filas = []
+
+    # ----- desplazamiento con la rueda del mouse (solo sobre la lista)
+    def _rueda(self, e):
+        if self.dentro.winfo_height() > self.cv.winfo_height():
+            self.cv.yview_scroll(int(-e.delta / 120), "units")
+        return "break"
+
+    def _rueda_en(self, w):
+        w.bind("<MouseWheel>", self._rueda)
+        for hijo in w.winfo_children():
+            self._rueda_en(hijo)
+
+    def tema(self, c):
+        self.cv.configure(bg=c["surface"])
+
+    @staticmethod
+    def _clave(t):
+        return re.sub(r"[\W_]+", " ", (t or "").lower()).strip()
+
+    # ----- filas
+    def _crear(self, titulo, fase, pct=None, detalle=None):
+        ui = self.ui
+        fila = ui.Marco(self.dentro, fondo="surface")
+        fila.pack(fill="x", pady=(0, ui.px(8)))
+        icono = ui.Etiqueta(fila, "", "fuerte", fondo="surface", width=5, anchor="center")
+        icono.pack(side="left", padx=(0, ui.px(8)))
+        textos = ui.Marco(fila, fondo="surface")
+        textos.pack(side="left", fill="x", expand=True)
+        t = ui.Etiqueta(textos, "", "fuerte", fondo="surface")
+        t.pack(anchor="w", fill="x")
+        sub = ui.Etiqueta(textos, "", "chico", fondo="surface")
+        sub.pack(anchor="w", fill="x")
+        d = {"titulo": titulo, "fase": fase, "pct": pct, "detalle": detalle, "ruta": None,
+             "fila": fila, "icono": icono, "t": t, "sub": sub, "boton": None}
+        self.filas.append(d)
+        self._pintar(d)
+        self._rueda_en(fila)
+        self.app.root.after(30, lambda: self.cv.yview_moveto(1.0))
+        return d
+
+    def _pintar(self, d):
+        ui = self.ui
+        fase = d["fase"]
+        titulo = d["titulo"] or ("No se pudo bajar" if fase == "error" else "Revisando el link…")
+        d["t"].configure(text=titulo if len(titulo) <= 90 else titulo[:87] + "…")
+        if fase == "bajando" and d["pct"] is not None:
+            d["icono"].configure(text=f"{d['pct']:.0f}%", font=("Segoe UI Semibold", 9))
+            d["icono"].color = "accent"
+        else:
+            nombre = {"listo": "ok", "omitido": "ok", "error": "error"}.get(fase, "descargar")
+            d["icono"].configure(text=ui.glifo(nombre), font=ui.fuente_iconos(13))
+            d["icono"].color = {"listo": "ok", "omitido": "muted", "error": "bad"}.get(fase, "accent")
+        sub, color = {
+            "buscando": ("Esto tarda unos segundos", "muted"),
+            "bajando": ("Bajando" + (f" · {d['pct']:.0f} %" if d["pct"] is not None else "…")
+                        + (f" · {d['detalle']}" if d["detalle"] else ""), "muted"),
+            "procesando": ((d["detalle"] or "Procesando") + "…", "muted"),
+            "listo": ("Listo", "ok"),
+            "omitido": (d["detalle"] or "Ya lo tenías", "muted"),
+            "error": (d["detalle"] or "Error", "bad"),
+        }[fase]
+        d["sub"].configure(text=sub, wraplength=max(200, self.cv.winfo_width() - ui.px(200)))
+        d["sub"].color = color
+        for w in (d["icono"], d["sub"]):
+            w.tema()
+        if fase == "listo" and d["ruta"] and d["boton"] is None and os.path.exists(d["ruta"]):
+            d["boton"] = ui.Boton(d["fila"], "Reproducir", lambda r=d["ruta"]: self._reproducir(r),
+                                  tipo="suave", icono="play", fondo="surface", alto=30)
+            d["boton"].pack(side="right", before=d["t"].master)
+            self._rueda_en(d["boton"])
+
+    def _reproducir(self, ruta):
+        if os.path.splitext(ruta)[1].lower() in VIDEO_EXTS:
+            try:
+                os.startfile(ruta)
+            except OSError as e:
+                self.app.aviso(f"No se pudo abrir el video: {e}", "error")
+        elif not self.app.panel.reproducir_rutas([ruta]):
+            self.app.aviso("No encontré el archivo.", "error")
+
+    def _activa(self, titulo=None):
+        clave = self._clave(titulo) if titulo is not None else None
+        for d in reversed(self.filas):
+            if d["fase"] in self.ACTIVAS and (clave is None or self._clave(d["titulo"]) == clave):
+                return d
+        return None
+
+    # ----- lo que llama la ventana
+    def pieza(self, titulo, fase, pct=None, velocidad=None, texto=None):
+        d = self._activa(titulo)
+        if d is None and titulo:
+            d = next((x for x in reversed(self.filas) if x["fase"] == "buscando" and not x["titulo"]), None)
+        if d is None:
+            d = self._crear(titulo, fase)
+        d.update(titulo=titulo or d["titulo"], fase=fase, pct=pct,
+                 detalle=texto if fase == "procesando" else velocidad)
+        self._pintar(d)
+
+    def lista(self, titulo, ruta):
+        d = self._activa(titulo) or self._activa()
+        if d is None:
+            d = self._crear(titulo, "listo")
+        nombre = os.path.splitext(os.path.basename(ruta))[0] if ruta else titulo
+        d.update(titulo=nombre or titulo, fase="listo", pct=100, ruta=ruta, detalle=None)
+        self._pintar(d)
+
+    def agregar(self, titulo, fase, detalle=None):
+        self._crear(titulo, fase, detalle=detalle)
+
+    def error(self, texto):
+        d = self._activa()
+        if d is None:
+            d = self._crear("", "error")
+        d.update(fase="error", detalle=texto, pct=None)
+        self._pintar(d)
+
+    def quitar_buscando(self):
+        for d in [x for x in self.filas if x["fase"] == "buscando" and not x["titulo"]]:
+            d["fila"].destroy()
+            self.filas.remove(d)
+
+    def cancelar(self):
+        self.quitar_buscando()
+        for d in self.filas:
+            if d["fase"] in self.ACTIVAS:
+                d.update(fase="error", detalle="Cancelado", pct=None)
+                self._pintar(d)
+
+    def limpiar(self):
+        for d in self.filas:
+            d["fila"].destroy()
+        self.filas = []
+        self.cv.yview_moveto(0)
+
+
 # ------------------------------------------------------------------- ventana
 SECTIONS = {
     "musica": dict(
         tab="♪  Música",
-        hint="Pega links de YouTube, Spotify, SoundCloud, TikTok y más, uno por línea. "
-             "Sirven canciones, álbumes y listas.",
+        hint="Pega links de canciones, álbumes o playlists (YouTube, Spotify, TikTok…)",
         formats=MUSIC_FORMATS,
         list_text="Si el link de una canción trae una lista, bajar la lista completa "
                   "(las de Spotify siempre bajan completas)",
@@ -1056,8 +1228,7 @@ SECTIONS = {
     ),
     "videos": dict(
         tab="▶  Videos",
-        hint="Pega links de YouTube, TikTok, Facebook, Twitter/X, Reddit y más, uno por "
-             "línea. También sirven listas.",
+        hint="Pega links de videos (YouTube, TikTok, Facebook, X…)",
         formats=VIDEO_FORMATS,
         list_text="Si el link de un video trae una lista, bajar la lista completa",
         skip_text="Saltar videos que ya bajé antes a esta carpeta",
@@ -1085,12 +1256,13 @@ class App:
         self.unexplained = 0
         self.ffmpeg = find_ffmpeg()
         self.texts = []
+        self.registro = []
         self.pv = None  # ventana de vista previa abierta
 
         cfg = load_config()
         self.theme = cfg.get("tema") if cfg.get("tema") in THEMES else (
             "oscuro" if windows_prefers_dark() else "claro")
-        self.section = cfg.get("seccion") if cfg.get("seccion") in list(SECTIONS) + ["reproductor"] \
+        self.section = cfg.get("seccion") if cfg.get("seccion") in list(SECTIONS) + ["reproductor", "ajustes"] \
             else "musica"
         self.audios_out = tk.StringVar(value=cfg.get("carpeta_audios") or DEFAULT_AUDIOS)
         # apoyo voluntario: cuántas descargas van, cuándo se recordó y si ya apoyó
@@ -1176,7 +1348,8 @@ class App:
         ui.Etiqueta(logo, APP_NAME, "logo", fondo="surface").pack(side="left")
         self.tab_buttons = {}
         for name, texto, icono in (("musica", "Música", "musica"), ("videos", "Videos", "video"),
-                                   ("reproductor", "Reproductor", "audifonos")):
+                                   ("reproductor", "Reproductor", "audifonos"),
+                                   ("ajustes", "Ajustes", "ajustes")):
             item = ui.ItemMenu(lat, texto, icono, lambda n=name: self.show_section(n))
             item.pack(fill="x", pady=ui.px(2))
             self.tab_buttons[name] = item
@@ -1188,14 +1361,6 @@ class App:
         self.theme_btn = ui.Boton(abajo, "Modo claro", self.toggle_theme, tipo="texto",
                                   icono="sol", fondo="surface", izquierda=True)
         self.theme_btn.pack(fill="x")
-        self.update_btn = ui.Boton(abajo, "Actualizar descargador", self.update_ytdlp,
-                                   tipo="texto", icono="actualizar", fondo="surface", izquierda=True)
-        self.update_btn.pack(fill="x")
-        self.estado_motor = ui.Etiqueta(abajo, "", "chico", fondo="surface",
-                                        wraplength=ui.px(186))
-        self.estado_motor.pack(fill="x", pady=(ui.px(8), 0), padx=ui.px(6))
-        ui.Etiqueta(abajo, f"{APP_NAME} {APP_VERSION}", "chico", fondo="surface"
-                    ).pack(fill="x", pady=(ui.px(2), ui.px(2)), padx=ui.px(6))
 
         # ----- contenido
         contenido = ui.Marco(self.zona)
@@ -1210,8 +1375,7 @@ class App:
         tarjeta = self.bottom.cuerpo
         fila = ui.Marco(tarjeta, fondo="surface")
         fila.pack(fill="x")
-        self.status = ui.Etiqueta(fila, "Listo. Pega tus links y pulsa Descargar (o Ctrl+Enter).",
-                                  "fuerte", fondo="surface")
+        self.status = ui.Etiqueta(fila, "Descargas", "subtitulo", fondo="surface")
         self.status.pack(side="left", fill="x", expand=True)
         self.cerrar_prog_btn = ui.Boton(fila, "", self.ocultar_progreso, tipo="texto",
                                         icono="cerrar", fondo="surface", alto=30)
@@ -1222,22 +1386,102 @@ class App:
                                  icono="cerrar", fondo="surface", alto=32)
         self.bar = ui.BarraProgreso(tarjeta)
         self.bar.pack(fill="x", pady=(ui.px(10), ui.px(8)))
-        self.log = tk.Text(tarjeta, height=3, wrap="word", state="disabled",
-                           font=("Segoe UI", 9), relief="flat", borderwidth=0,
-                           highlightthickness=0, padx=0, pady=0)
-        self.log.pack(fill="both", expand=True)
-        self.texts.append(self.log)
+        self.descargas = ListaDescargas(self, tarjeta)
 
         self.body = ui.Marco(contenido)
         self.body.pack(fill="both", expand=True)
         self.sections = {name: self.build_section(self.body, name, spec)
                          for name, spec in SECTIONS.items()}
+        self.sections["ajustes"] = {"frame": self.build_ajustes(self.body)}
         self.update_video_options()
 
         import reproductor_ventana
         self.panel = reproductor_ventana.PanelReproductor(
             self, self.body, self.marco, lambda: self.zona, self.carpetas_reproductor)
         self.sections["reproductor"] = {"frame": self.panel.frame}
+
+    # ---------- Ajustes: carpetas, descargador y «Acerca de»
+    def build_ajustes(self, parent):
+        import webbrowser
+        ui = self.ui
+        frame = ui.Marco(parent)
+        ui.Etiqueta(frame, "Ajustes", "titulo").pack(anchor="w")
+        cols = ui.Marco(frame)
+        cols.pack(fill="both", expand=True, pady=(ui.px(14), 0))
+        izq = ui.Marco(cols)
+        izq.pack(side="left", fill="both", expand=True)
+        der = ui.Marco(cols)
+        der.pack(side="left", fill="both", expand=True, padx=(ui.px(14), 0))
+
+        t = ui.Tarjeta(izq, relleno=16, color="surface")
+        t.pack(fill="x")
+        b = t.cuerpo
+        ui.Etiqueta(b, "CARPETAS", "seccion", fondo="surface").pack(anchor="w")
+        for titulo, var, defecto in (("Música", self.vars["musica"]["out"], DEFAULT_MUSIC),
+                                     ("Videos", self.vars["videos"]["out"], DEFAULT_VIDEOS),
+                                     ("Solo el audio de videos", self.audios_out, DEFAULT_AUDIOS)):
+            ui.Etiqueta(b, titulo, "fuerte", fondo="surface").pack(anchor="w", pady=(ui.px(12), 0))
+            linea = ui.Marco(b, fondo="surface")
+            linea.pack(fill="x", pady=(ui.px(4), 0))
+            ui.Boton(linea, "Abrir", lambda v=var, d=defecto: self.open_folder(v, d), tipo="texto",
+                     icono="carpeta", fondo="surface", alto=30).pack(side="right")
+            ui.Boton(linea, "Cambiar…", lambda v=var, d=defecto: (self.choose_folder(v, d), self.save_settings()),
+                     tipo="suave", fondo="surface", alto=30).pack(side="right", padx=(0, ui.px(6)))
+            ui.Etiqueta(linea, "", "tenue", fondo="surface", textvariable=var).pack(side="left", fill="x", expand=True)
+
+        t2 = ui.Tarjeta(izq, relleno=16, color="surface")
+        t2.pack(fill="x", pady=(ui.px(12), 0))
+        b = t2.cuerpo
+        ui.Etiqueta(b, "AL DESCARGAR", "seccion", fondo="surface").pack(anchor="w")
+        for texto, var in (("Saltar canciones que ya bajé", self.vars["musica"]["skip"]),
+                           ("Saltar videos que ya bajé", self.vars["videos"]["skip"])):
+            ui.Interruptor(b, texto, var).pack(anchor="w", pady=(ui.px(10), 0))
+            var.trace_add("write", lambda *a: self.save_settings())
+
+        t3 = ui.Tarjeta(der, relleno=16, color="surface")
+        t3.pack(fill="x")
+        b = t3.cuerpo
+        ui.Etiqueta(b, "DESCARGADOR", "seccion", fondo="surface").pack(anchor="w")
+        self.info_motor = ui.Etiqueta(b, "", "fuerte", fondo="surface")
+        self.info_motor.pack(anchor="w", pady=(ui.px(10), ui.px(2)))
+        ui.Etiqueta(b, "Se actualiza solo cada vez que abres la app. Si una descarga falla, "
+                       "búscalo aquí.", "chico", fondo="surface", wraplength=ui.px(340)).pack(anchor="w")
+        self.update_btn = ui.Boton(b, "Buscar actualización", self.update_ytdlp, tipo="suave",
+                                   icono="actualizar", fondo="surface")
+        self.update_btn.pack(anchor="w", pady=(ui.px(12), ui.px(6)))
+        self.estado_motor = ui.Etiqueta(b, "", "chico", fondo="surface", wraplength=ui.px(340))
+        self.estado_motor.pack(anchor="w")
+
+        t4 = ui.Tarjeta(der, relleno=16, color="surface")
+        t4.pack(fill="x", pady=(ui.px(12), 0))
+        b = t4.cuerpo
+        ui.Etiqueta(b, "ACERCA DE", "seccion", fondo="surface").pack(anchor="w")
+        ui.Etiqueta(b, f"{APP_NAME} {APP_VERSION}", "subtitulo", fondo="surface").pack(anchor="w", pady=(ui.px(8), 0))
+        ui.Etiqueta(b, "Gratis, sin anuncios y de código abierto.", "tenue", fondo="surface").pack(anchor="w")
+        ui.Etiqueta(b, "Novedades", "fuerte", fondo="surface").pack(anchor="w", pady=(ui.px(12), ui.px(2)))
+        for n in NOVEDADES:
+            ui.Etiqueta(b, "•  " + n, "chico", fondo="surface", wraplength=ui.px(340)).pack(anchor="w", pady=(ui.px(2), 0))
+        fila = ui.Marco(b, fondo="surface")
+        fila.pack(fill="x", pady=(ui.px(14), 0))
+        ui.Boton(fila, "Apoyar", self.abrir_apoyo, tipo="borde", icono="corazon", fondo="surface",
+                 alto=32).pack(side="left")
+        ui.Boton(fila, "GitHub", lambda: webbrowser.open(f"https://github.com/{REPO}"), tipo="suave",
+                 icono="abrir", fondo="surface", alto=32).pack(side="left", padx=(ui.px(6), 0))
+        fila2 = ui.Marco(b, fondo="surface")
+        fila2.pack(fill="x", pady=(ui.px(6), 0))
+        ui.Boton(fila2, "Reportar un problema", lambda: webbrowser.open(f"https://github.com/{REPO}/issues"),
+                 tipo="texto", icono="error", fondo="surface", alto=32).pack(side="left")
+        ui.Boton(fila2, "Licencias", self.mostrar_licencias, tipo="texto", icono="lista",
+                 fondo="surface", alto=32).pack(side="left", padx=(ui.px(6), 0))
+        self.actualizar_info_motor()
+        return frame
+
+    def actualizar_info_motor(self):
+        version = versiones_instaladas(LIB_DIR).get("yt-dlp", "")
+        self.info_motor.configure(text=f"Motor: yt-dlp {version}" if version else "Motor: yt-dlp")
+
+    def mostrar_licencias(self):
+        self.dialogo("Licencias de código abierto", LICENCIAS, [("Cerrar", None, "suave")], icono="lista")
 
     def mostrar_progreso(self):
         self.progreso_visible = True
@@ -1283,19 +1527,7 @@ class App:
         # formato
         ui.Etiqueta(o, "FORMATO", "seccion", fondo="surface").pack(anchor="w")
         ui.Pildoras(o, [(k, self.FORMATOS_CORTOS.get(k, k)) for k in spec["formats"]], v["fmt"]
-                    ).pack(anchor="w", pady=(ui.px(6), ui.px(4)))
-        desc = ui.Etiqueta(o, "", "chico", fondo="surface")
-        desc.pack(anchor="w", fill="x")
-
-        def poner_desc(*_):
-            texto = spec["formats"].get(v["fmt"].get(), "")
-            if name == "videos" and v["fmt"].get() != "audio":
-                texto += ". Si el video no llega a la calidad elegida, se baja la mejor que tenga por debajo."
-            desc.configure(text=texto)
-
-        v["fmt"].trace_add("write", poner_desc)
-        poner_desc()
-        desc.bind("<Configure>", lambda e: desc.configure(wraplength=max(100, e.width)))
+                    ).pack(anchor="w", pady=(ui.px(6), 0))
 
         calidad = None
         if name == "videos":  # (se esconde con «Solo el audio»)
@@ -1307,21 +1539,10 @@ class App:
 
         interruptores = ui.Marco(o, fondo="surface")
         interruptores.pack(fill="x", pady=(ui.px(14), 0))
-        cosa = "canciones" if name == "musica" else "videos"
-        ui.Interruptor(interruptores, "Bajar listas completas", v["list"]).pack(side="left")
-        ui.Interruptor(interruptores, f"Saltar {'las' if name == 'musica' else 'los'} {cosa} que ya bajé",
-                       v["skip"]).pack(side="left", padx=(ui.px(28), 0))
-
-        carpeta = ui.Marco(o, fondo="surface")
-        carpeta.pack(fill="x", pady=(ui.px(14), 0))
-        folder_lbl = ui.Etiqueta(carpeta, spec["folder_text"], "fuerte", fondo="surface")
-        folder_lbl.pack(side="left")
-        ui.Boton(carpeta, "Abrir", lambda: self.open_folder(*self.carpeta_de(name)), tipo="texto",
-                 icono="carpeta", fondo="surface", alto=32).pack(side="right")
-        ui.Boton(carpeta, "Cambiar…", lambda: self.choose_folder(*self.carpeta_de(name)),
-                 tipo="suave", fondo="surface", alto=32).pack(side="right", padx=(0, ui.px(6)))
-        entry = ui.Etiqueta(carpeta, "", "tenue", fondo="surface", textvariable=v["out"])
-        entry.pack(side="left", fill="x", expand=True, padx=(ui.px(8), ui.px(10)))
+        ui.Interruptor(interruptores, "Álbum o lista completa" if name == "musica" else "Lista completa",
+                       v["list"]).pack(side="left")
+        ui.Boton(interruptores, "Abrir carpeta", lambda: self.open_folder(*self.carpeta_de(name)),
+                 tipo="texto", icono="carpeta", fondo="surface", alto=32).pack(side="right")
 
         # links
         caja = ui.Tarjeta(frame, relleno=16, color="surface", expandir=True)
@@ -1364,8 +1585,7 @@ class App:
         if name == "videos":
             v["fmt"].trace_add("write", lambda *a: self.update_video_options())
         return {"frame": frame, "links": links, "go": go, "preview": preview,
-                "calidad": calidad, "list_chk": interruptores, "folder_lbl": folder_lbl,
-                "entry": entry}
+                "calidad": calidad, "list_chk": interruptores}
 
     def carpeta_de(self, name):
         """(variable, carpeta por defecto) donde se guarda lo de esta sección."""
@@ -1392,10 +1612,6 @@ class App:
             sec["calidad"].pack_forget()
         elif not sec["calidad"].winfo_manager():
             sec["calidad"].pack(fill="x", before=sec["list_chk"])
-        sec["folder_lbl"].configure(text="Guardar audios en:" if audio
-                                    else SECTIONS["videos"]["folder_text"])
-        var, _ = self.carpeta_de("videos")
-        sec["entry"].configure(textvariable=var)
         sec["go"].configure(text="Descargar audios" if audio else SECTIONS["videos"]["button"])
 
     def carpetas_reproductor(self):
@@ -1546,9 +1762,8 @@ class App:
             t.configure(bg=c["surface"], fg=c["text"], insertbackground=c["text"],
                         selectbackground=c["accent"], selectforeground=c["accent_text"],
                         highlightbackground=c["border"], highlightcolor=c["accent"])
-        self.log.tag_configure("ok", foreground=c["ok"])
-        self.log.tag_configure("bad", foreground=c["bad"])
-        self.log.tag_configure("dim", foreground=c["muted"])
+        if hasattr(self, "descargas"):
+            self.descargas.tema(c)
 
         self.theme_btn.icono = "sol" if name == "oscuro" else "luna"
         self.theme_btn.configure(text="Modo claro" if name == "oscuro" else "Modo oscuro")
@@ -1564,7 +1779,7 @@ class App:
         for key, sec in self.sections.items():
             sec["frame"].pack_forget()
             self.tab_buttons[key].poner_activo(key == name)
-        if name == "reproductor":  # el registro de descargas no hace falta aquí
+        if name in ("reproductor", "ajustes"):  # el panel de descargas no hace falta aquí
             self.bottom.pack_forget()
         elif self.progreso_visible:
             self.mostrar_progreso()
@@ -1572,6 +1787,8 @@ class App:
         if name == "reproductor":
             self.panel.al_mostrar()
             self.panel.tree.focus_set()
+        elif name == "ajustes":
+            self.actualizar_info_motor()
         else:
             self.sections[name]["links"].focus_set()
 
@@ -1661,10 +1878,7 @@ class App:
 
     def write(self, text, tag=None):
         self.mostrar_progreso()
-        self.log.configure(state="normal")
-        self.log.insert("end", text + "\n", tag)
-        self.log.see("end")
-        self.log.configure(state="disabled")
+        self.registro.append(text)
 
     def paste(self, links):
         try:
@@ -1979,9 +2193,9 @@ class App:
         self.cancel.clear()
         self.set_running(True)
         self.bar.configure(value=0)
-        self.log.configure(state="normal")
-        self.log.delete("1.0", "end")
-        self.log.configure(state="disabled")
+        self.registro = []
+        self.descargas.limpiar()
+        self.status.configure(text="Descargando")
         self.write(f"Empezando {what}: {len(urls)} link(s). Carpeta: {out}", "dim")
 
         threading.Thread(
@@ -2007,7 +2221,7 @@ class App:
             return
         self.auto_updating = True
         self.set_running(self.running)
-        self.update_btn.configure(text="Buscando actualización…")
+        self.update_btn.configure(text="Buscando…")
 
         def task():
             try:
@@ -2041,7 +2255,7 @@ class App:
             return
         self.updating = True
         self.set_running(False)
-        self.update_btn.configure(text="Actualizando…")
+        self.update_btn.configure(text="Buscando…")
 
         def task():
             # Nunca toca «librerias» mientras la app está abierta (Windows bloquea esos archivos):
@@ -2091,7 +2305,8 @@ class App:
         if kind == "link":
             _, i, n, url = msg
             self.link_prefix = f"Link {i} de {n}"
-            self.status.configure(text=f"{self.link_prefix}: buscando…")
+            self.descargas.quitar_buscando()
+            self.descargas.pieza("", "buscando")
             self.bar.configure(value=0)
         elif kind == "progress":
             _, title, pct, speed, index, total, part = msg
@@ -2101,20 +2316,17 @@ class App:
             extra = f"  {pct:.0f} %" if pct is not None else ""
             sp = human_speed(speed)
             piece = f" ({part})" if part else ""
-            self.status.configure(
-                text=f"{where} · Bajando{piece}: {title}{extra}" + (f"  · {sp}" if sp else ""))
+            self.descargas.pieza(title, "bajando", pct, sp)
             if pct is not None:
                 self.bar.configure(value=pct)
         elif kind == "spotify_now":
-            self.status.configure(text=f"{self.link_prefix} · Spotify · Bajando: {msg[1]}")
+            self.descargas.pieza(msg[1], "bajando")
         elif kind == "spotify_progress":
             _, done, total = msg
-            self.status.configure(
-                text=f"{self.link_prefix} · Spotify · {done} de {total} canciones listas")
             self.bar.configure(value=done * 100 / total if total else 0)
         elif kind == "working":
             _, title, fmt = msg
-            self.status.configure(text=f"{WORKING_TEXT.get(fmt, 'Procesando')}: {title}")
+            self.descargas.pieza(title, "procesando", texto=WORKING_TEXT.get(fmt, "Procesando"))
             self.bar.configure(value=100)
         elif kind == "done":
             _, title, path = msg
@@ -2122,17 +2334,22 @@ class App:
             if path:
                 self.bajados.append(path)
             self.write(f"✓ {os.path.basename(path) if path else title}", "ok")
+            self.descargas.lista(title, path)
         elif kind == "skip":
             self.counts["skip"] += 1
             self.write(f"• Ya lo tenías, se omite: {msg[1]}", "dim")
+            self.descargas.agregar(msg[1], "omitido", "Ya lo tenías")
         elif kind == "skip_many":
             self.counts["skip"] += msg[1]
             n = msg[1]
             self.write(f"• Ya tenías {n} {'canción' if n == 1 else 'canciones'} de este link "
                        "de Spotify, se omite" + ("" if n == 1 else "n") + ".", "dim")
+            self.descargas.agregar(f"{n} {'canción' if n == 1 else 'canciones'} de Spotify", "omitido",
+                                   "Ya las tenías" if n > 1 else "Ya la tenías")
         elif kind == "error":
             self.counts["error"] += 1
             self.write(f"✗ {msg[1]}", "bad")
+            self.descargas.error(msg[1])
             explicados = [e for _, e in ERRORES_CONOCIDOS] + ["No encontré en YouTube"]
             if not any(e.lower() in msg[1].lower() for e in explicados):
                 self.unexplained += 1  # error raro: puede arreglarse actualizando
@@ -2147,16 +2364,28 @@ class App:
             cancelled = msg[1]
             self.set_running(False)
             c = self.counts
-            summary = (f"{'Cancelado' if cancelled else 'Terminado'}: {c['ok']} descargado(s)"
-                       f", {c['skip']} omitido(s), {c['error']} con error.")
-            self.status.configure(text=summary)
-            self.write(summary, "bad" if c["error"] else "ok")
+            if cancelled:
+                self.descargas.cancelar()
+            else:
+                self.descargas.quitar_buscando()
+            partes = []
+            if c["ok"]:
+                partes.append(f"{c['ok']} {'lista' if c['ok'] == 1 else 'listas'}")
+            if c["skip"]:
+                partes.append(f"{c['skip']} ya {'la tenías' if c['skip'] == 1 else 'las tenías'}")
+            if c["error"]:
+                partes.append(f"{c['error']} con error")
+            resumen = " · ".join(partes) or "Nada nuevo"
+            self.status.configure(text=("Cancelado · " if cancelled else "Descargas · ") + resumen)
+            self.write(resumen, "bad" if c["error"] else "ok")
             if self.unexplained:
-                self.write("Si fallan varios, pulsa «Actualizar descargador» y vuelve a "
-                           "intentar.", "dim")
+                self.aviso("Si fallan varios, ve a Ajustes → «Buscar actualización» y vuelve a "
+                           "intentar.", "error")
             import reproductor
-            if any(os.path.splitext(p)[1].lower() in reproductor.AUDIO_EXTS and os.path.exists(p)
-                   for p in self.bajados):
+            audios = [p for p in self.bajados
+                      if os.path.splitext(p)[1].lower() in reproductor.AUDIO_EXTS and os.path.exists(p)]
+            if len(audios) > 1:  # con uno solo basta su botón «Reproducir» en la lista
+                self.play_btn.configure(text=f"Reproducir todo ({len(audios)})")
                 self.play_btn.pack(side="right", padx=(0, self.ui.px(6)))
             self.panel.descargas_terminadas()
             if not cancelled and c["ok"]:
@@ -2164,7 +2393,7 @@ class App:
         elif kind == "updated":
             _, estado, mensaje = msg
             self.updating = False
-            self.update_btn.configure(text="Actualizar descargador")
+            self.update_btn.configure(text="Buscar actualización")
             self.set_running(self.running)
             if estado == "error":
                 self.estado_motor.configure(text="No se pudo actualizar el descargador.")
@@ -2190,7 +2419,7 @@ class App:
         elif kind == "auto_updated":
             _, estado, mensaje = msg
             self.auto_updating = False
-            self.update_btn.configure(text="Actualizar descargador")
+            self.update_btn.configure(text="Buscar actualización")
             self.set_running(self.running)
             if estado == "lista":
                 version = versiones_instaladas(LIB_NEW).get("yt-dlp", "")

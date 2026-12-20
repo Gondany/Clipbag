@@ -17,12 +17,12 @@ GLIFOS = {"musica": "", "video": "", "audifonos": "", "descargar": "
           "carpeta": "", "pegar": "", "borrar": "", "buscar": "",
           "ver": "", "play": "", "cerrar": "", "ok": "",
           "info": "", "error": "", "atras": "", "aleatorio": "",
-          "lapiz": "", "basura": ""}
+          "lapiz": "", "basura": "", "ajustes": "\ue713", "abrir": "\ue8a7", "lista": "\ue8fd"}
 SIMBOLOS = {"musica": "♪", "video": "▶", "audifonos": "♫", "descargar": "⤓", "corazon": "♥",
             "sol": "☀", "luna": "☾", "actualizar": "↻", "carpeta": "📁", "pegar": "📋",
             "borrar": "✕", "buscar": "⌕", "ver": "◉", "play": "▶", "cerrar": "✕", "ok": "✓",
             "info": "i", "error": "!", "atras": "‹", "aleatorio": "⤮", "lapiz": "✎",
-            "basura": "🗑"}
+            "basura": "🗑", "ajustes": "⚙", "abrir": "↗", "lista": "≡"}
 
 
 def iniciar(root):
@@ -521,7 +521,7 @@ class Avisos:
                        font=fi, fill=color_icono, anchor="w")
         cv.create_text(px(48), h / 2, text="\n".join(lineas), font=f, fill=letra, anchor="w")
         cv.place(relx=0.5, rely=1.0, y=-px(100), anchor="s")
-        cv.lift()
+        tk.Misc.lift(cv)
         cv.bind("<Button-1>", lambda e: self.quitar())
         self.cv = cv
         self.tarea = self.root.after(int(segundos * 1000), self.quitar)

@@ -84,6 +84,7 @@ class DescargaServicio : Service() {
         Motor.cancelado = false
         Estado.ocupado.value = true
         Estado.limpiarRegistro()
+        Estado.piezas.value = emptyList()
         Estado.recientes.value = emptyList()
         Estado.progreso.value = 0f
         val ok = AtomicInteger()
@@ -104,26 +105,36 @@ class DescargaServicio : Service() {
 
             override fun terminado(archivo: File, origen: Pair<String, String>?) {
                 try {
+                    var guardado: android.net.Uri? = null
                     Guardar.guardar(this@DescargaServicio, archivo, op) { uri ->
+                        guardado = uri
                         origen?.let { (registro, clave) -> Biblioteca.guardarOrigen(this@DescargaServicio, uri, registro, clave) }
                     }
                     ok.incrementAndGet()
                     Estado.log("✓ ${archivo.name}", TipoLinea.OK)
+                    Estado.piezaLista(archivo.name, guardado)
                 } catch (e: Exception) {
                     errores.incrementAndGet()
                     Estado.log("✗ No se pudo guardar ${archivo.name}: ${e.message}", TipoLinea.MAL)
+                    Estado.piezaError("No se pudo guardar: ${e.message}")
                 }
             }
 
             override fun omitido(que: String) {
                 omitidos.incrementAndGet()
                 Estado.log("• Ya lo tenías, se omite: $que")
+                Estado.piezaOmitida(que)
             }
 
             override fun error(texto: String) {
                 errores.incrementAndGet()
                 if (!Motor.explicado(texto)) sinExplicar.incrementAndGet()
                 Estado.log("✗ $texto", TipoLinea.MAL)
+                Estado.piezaError(texto)
+            }
+
+            override fun pieza(titulo: String, fase: Fase, progreso: Float?) {
+                Estado.pieza(titulo, fase, progreso)
             }
         }
 
@@ -136,8 +147,10 @@ class DescargaServicio : Service() {
                 }
                 val prefijo = "Link ${i + 1} de ${urls.size}"
                 avisos.estado("$prefijo: buscando…", 0f)
+                Estado.pieza("", Fase.BUSCANDO)
                 if (Spotify.esSpotify(url)) Motor.descargarSpotify(this, url, op, prefijo, avisos, nombres)
                 else Motor.descargarEnlace(this, url, op, prefijo, avisos, nombres)
+                Estado.quitarBuscando()
             }
         } catch (e: YoutubeDL.CanceledException) {
             cancelado = true
@@ -147,13 +160,14 @@ class DescargaServicio : Service() {
             avisos.error(e.message ?: e.toString())
         }
         if (Motor.cancelado) cancelado = true
+        if (cancelado) Estado.piezasCanceladas() else Estado.quitarBuscando()
 
         val resumen = "${if (cancelado) "Cancelado" else "Terminado"}: ${ok.get()} descargado(s), " +
             "${omitidos.get()} omitido(s), ${errores.get()} con error."
         Estado.texto.value = resumen
         Estado.log(resumen, if (errores.get() > 0) TipoLinea.MAL else TipoLinea.OK)
         if (!cancelado && ok.get() > 0) Apoyo.contar(this)
-        if (sinExplicar.get() > 0) Estado.log("Si fallan varios, pulsa «Actualizar descargador» y vuelve a intentar.")
+        if (sinExplicar.get() > 0) Estado.log("Si fallan varios, ve a Ajustes → «Buscar actualización ahora» y vuelve a intentar.")
         Estado.progreso.value = if (cancelado) 0f else 1f
         return resumen
     }
